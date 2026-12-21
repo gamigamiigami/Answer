@@ -58,7 +58,7 @@ const {chromium}=require('playwright'),{spawnSync}=require('node:child_process')
    const saved=await page.evaluate(()=>docJson(false));await page.evaluate(saved=>loadWork(saved),saved);
    await page.click('#btn-answer-editor');assert.equal(await page.locator('#auto-group-heading').inputValue(),'above');await page.click('#auto-apply');
    assert.deepEqual(await page.evaluate(()=>doc.fields.map(f=>f.rects)),JSON.parse(saved).fields.map(f=>f.rects));
-   console.log('PASS:',subject,'reference heading placement, complete answers, nonoverlap, single A4 and re-edit');
+   console.log('PASS:',subject,'reference heading placement, complete answers, nonoverlap, single sheet and re-edit');
   }
   assert.deepEqual(errors,[]);
   const result=spawnSync(process.env.TEST_PYTHON_PATH||'python3',['-c',`from pypdf import PdfReader
@@ -67,9 +67,9 @@ import sys
 for f in Path(sys.argv[1]).glob('*.pdf'):
  p=PdfReader(f).pages
  assert len(p)==1
- assert abs(float(p[0].mediabox.width)*25.4/72-210)<1
+ assert abs(float(p[0].mediabox.width)*25.4/72-(420 if f.stem in ['英語','社会'] else 210))<1
  assert abs(float(p[0].mediabox.height)*25.4/72-297)<1
-print('PASS: all four single-page PDFs are A4 portrait')`,out],{encoding:'utf8'});
+print('PASS: all four PDFs match selected paper size')`,out],{encoding:'utf8'});
   process.stdout.write(result.stdout||'');process.stderr.write(result.stderr||'');assert.equal(result.status,0);
   console.log('Artifacts: '+out);
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

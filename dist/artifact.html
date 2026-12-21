@@ -764,7 +764,7 @@ body.zen #save-indicator{display:none}
       <section class="tool-section"><h2>選択した部分の罫線</h2><p class="tip">用紙上をドラッグして囲み、消す線を選びます。問題・答え・番号は残ります。</p><label>消す線<select id="border-erase-side"><option value="all">選択内のすべての罫線</option><option value="top">選択範囲の上側</option><option value="bottom">選択範囲の下側</option><option value="left">選択範囲の左側</option><option value="right">選択範囲の右側</option></select></label><button class="tb" id="erase-borders">選択した罫線だけ消す</button><p class="tip">大問の枠にも使えます。「戻す」で取り消せます。</p></section><section id="move-panel" class="tool-section"><h2>解答欄を移動</h2><p class="tip">欄を囲んで選ぶか、全部選んでから移動。番号・見出しも一緒に動きます。</p><div class="move-actions"><button class="tb" id="move-all">解答欄を全部選ぶ</button><button class="tb" id="move-mode" aria-pressed="false">選んだ欄をドラッグ</button></div><div class="move-arrows"><button class="tb" data-move="-1,0" aria-label="選んだ欄を左へ">← 左</button><button class="tb" data-move="0,-1" aria-label="選んだ欄を上へ">↑ 上</button><button class="tb" data-move="0,1" aria-label="選んだ欄を下へ">↓ 下</button><button class="tb" data-move="1,0" aria-label="選んだ欄を右へ">右 →</button></div><button class="tb" id="move-tight-right">右に詰める</button><details><summary>得点欄を空いた場所へ</summary><button class="tb" id="score-below-name">得点欄を名前の下へ</button><button class="tb" id="score-below-fields">得点欄を解答欄の下へ</button></details></section>      <details id="edit-panel" class="tool-section"><summary>配置を直す・削除する</summary><div class="grid4" id="edit-tools"></div></details>
       </section>
       <section id="side-panel-paper" role="tabpanel" aria-labelledby="side-tab-paper" hidden>
-      <section id="paper-size-panel" class="tool-section"><h2>用紙と大きさ</h2><label>用紙の向き<select id="paper-orientation" aria-label="用紙の向き"><option value="portrait">A4 縦</option><option value="landscape">A4 横</option></select></label><label for="content-scale">用紙内の倍率（％）</label><div class="content-scale-row"><input id="content-scale" type="number" min="1" max="400" step="any" value="100"><button class="tb" id="content-fit">A4に合わせる</button></div><input id="content-scale-range" type="range" min="1" max="400" step="0.25" value="100" aria-label="用紙内の倍率"><p class="tip">文字・欄・得点欄を一緒に拡大縮小します。保存・印刷・Excelにも反映します。</p><p class="tip" id="readability-hint" role="status"></p><button class="tb" id="score-settings">満点・採点の設定</button></section>      <details id="misc-panel" class="tool-section"><summary>点検・道具の設定</summary><div class="grid2" id="misc-tools"></div></details>
+      <section id="paper-size-panel" class="tool-section"><h2>用紙と大きさ</h2><label>用紙の向き<select id="paper-orientation" aria-label="用紙の向き"><option value="portrait">A4 縦</option><option value="landscape">A4 横</option></select></label><label for="content-scale">用紙内の倍率（％）</label><div class="content-scale-row"><input id="content-scale" type="number" min="1" max="400" step="any" value="100"><button class="tb" id="content-fit">用紙に合わせる</button></div><input id="content-scale-range" type="range" min="1" max="400" step="0.25" value="100" aria-label="用紙内の倍率"><p class="tip">文字・欄・得点欄を一緒に拡大縮小します。保存・印刷・Excelにも反映します。</p><p class="tip" id="readability-hint" role="status"></p><button class="tb" id="score-settings">満点・採点の設定</button></section>      <details id="misc-panel" class="tool-section"><summary>点検・道具の設定</summary><div class="grid2" id="misc-tools"></div></details>
       </section>
       <section id="side-panel-pages" role="tabpanel" aria-labelledby="side-tab-pages" hidden>
       <section id="page-controls"><h2>ページと画像</h2><label>ページ<select id="page-select" aria-label="編集中のページ"></select></label><button class="tb" id="page-add">＋ ページ追加</button><button class="tb" id="page-remove">ページ削除</button><button class="tb" id="page-split">読みやすい大きさで分割</button><button class="tb" id="image-add">画像を追加</button><button class="tb" id="image-edit">画像の位置・大きさ</button></section>
@@ -793,8 +793,9 @@ body.zen #save-indicator{display:none}
    ===================================================================== */
 
 // サイト更新時にここを更新する。作業ファイルのデータ形式 version とは別。
-const APP_VERSION = '2.14.4';
+const APP_VERSION = '2.15.0';
 const APP_RELEASES = [
+  ['2.15.0','4教科でA4・A3を選択。問題数と答えに合わせて欄を調整し、A3横は左右に配置'],
   ['2.14.4','大問ごとに同じ書式で小問を振り直し。国語以外の4教科の欄幅・高さも調整'],
   ['2.14.3','数学・英語・理科・社会の欄高を統一し、短答・数式・記述を自動判定。分数も大きく表示'],
   ['2.14.2','細かな編集でも太字・下線／Ctrl＋Uのソース表示を防止'],
@@ -866,6 +867,10 @@ const SCALE       = 0.8;                // 印刷倍率
 const CW          = MM_COL * SCALE;     // 印刷後の列幅 10.16mm
 const RH          = MM_ROW * SCALE;     // 印刷後の行高 3.81mm
 const CHAR_ROWS   = 2;                  // 1文字マス = 2行
+function stockName(p){return p.stock==='A3'?'A3':'A4';}
+function sheetSize(p){
+  return p.stock==='A3'?(p.orientation==='landscape'?{w:420,h:297}:{w:297,h:420}):PAGE[p.orientation];
+}
 const PAGE = { landscape:{w:297,h:210}, portrait:{w:210,h:297} };
 
 // 縦書きのとき、カッコや長音は「たて向きの字」に置きかえる
@@ -970,9 +975,9 @@ const canvasFactor = paper => Math.max(1,Math.min(64,Number(paper.canvasFactor)|
 const contentScale = d => Math.max(.01,Math.min(4,Number(d.paper.contentScale)||1));
 const layoutScale=p=>Math.max(1,Math.min(4,Number(p.layoutScale) || 1));
 const printableW = d => referenceWidth(d.paper)*canvasFactor(d.paper)/layoutScale(d.paper);
-function viewportPage(d){const p=PAGE[d.paper.orientation],scale=contentScale(d);return {w:p.w/scale,h:p.h/scale};}
+function viewportPage(d){const p=sheetSize(d.paper),scale=contentScale(d);return {w:p.w/scale,h:p.h/scale};}
 function fitContentScale(d){
-  const p=PAGE[d.paper.orientation],width=docColumnMM(d,d.grid.cols),height=docRowMM(d,d.grid.rows);
+  const p=sheetSize(d.paper),width=docColumnMM(d,d.grid.cols),height=docRowMM(d,d.grid.rows);
   return Math.max(.01,Math.min(4,(p.w-d.paper.marginX*2)/width,(p.h-d.paper.marginY*2)/height));
 }
 function setContentScale(value){
@@ -980,18 +985,19 @@ function setContentScale(value){
   if(Math.abs(contentScale(doc)-scale)<.000001)return;
   snapshot();doc.paper.contentScale=scale;render();
 }
-function fitContentToA4(){snapshot();doc.paper.contentScale=fitContentScale(doc);render();toast('内容をA4に合わせました');}
+function fitContentToA4(){snapshot();doc.paper.contentScale=fitContentScale(doc);render();toast('内容を用紙に合わせました');}
 function setPaperOrientation(orientation){
   if(!PAGE[orientation] || orientation===doc.paper.orientation)return;
   snapshot();doc.paper.orientation=orientation;
   // 配置を保持し、向きの変更で解答欄を消さない。
-  const p=PAGE[orientation];doc.paper.canvasFactor=Math.max(1,docColumnMM(doc,doc.grid.cols)/(p.w-doc.paper.marginX*2),docRowMM(doc,doc.grid.rows)/(p.h-doc.paper.marginY*2));
+  const p=sheetSize(doc.paper);doc.paper.canvasFactor=Math.max(1,docColumnMM(doc,doc.grid.cols)/(p.w-doc.paper.marginX*2),docRowMM(doc,doc.grid.rows)/(p.h-doc.paper.marginY*2));
   doc.paper.contentScale=fitContentScale(doc);render();
 }
 function syncPaperControls(){
   syncPageControls();
   const hint=$('#readability-hint');if(hint){const r=printReadability(doc);hint.textContent=r.small.length || r.smallBoxes || r.over.length?'文字・マスが小さい、または文章がはみ出す欄があります。「点検」やページ分割で確認できます。':'';}
   const select=$('#paper-orientation'),input=$('#content-scale'),range=$('#content-scale-range');if(!select)return;
+  for(const o of select.options)o.textContent=stockName(doc.paper)+(o.value==='portrait'?' 縦':' 横');
   select.value=doc.paper.orientation;const percent=Math.round(contentScale(doc)*10000)/100;
   if(document.activeElement!==input)input.value=percent;
   if(document.activeElement!==range)range.value=percent;
@@ -1014,7 +1020,7 @@ function mmToGrid(x){
 // R6_kokugo_answer_sheet.xlsm: Z=45px, AA=68px at 80% printing.
 const REFERENCE_HEADER={nameWidth:9.525,titleWidth:14.393333333333333,width:267.5466666666667,nameRows:46,titleRows:42,nameSpaces:8};
 const referenceHeader=p=>p.writing==='vertical' && p.headerLayout!=='compact';
-const referenceWidth=p=>Math.min(PAGE[p.orientation].w-p.marginX*2,referenceHeader(p)?REFERENCE_HEADER.width:Infinity);
+const referenceWidth=p=>Math.min(sheetSize(p).w-p.marginX*2,referenceHeader(p)?REFERENCE_HEADER.width:Infinity);
 const headerWidthExtra=p=>referenceHeader(p)?REFERENCE_HEADER.nameWidth+REFERENCE_HEADER.titleWidth-2*CW+(REFERENCE_HEADER.width-24*CW-REFERENCE_HEADER.nameWidth-REFERENCE_HEADER.titleWidth):0;
 const referenceFirstCol=()=>1+(REFERENCE_HEADER.width-24*CW-REFERENCE_HEADER.nameWidth-REFERENCE_HEADER.titleWidth)/CW;
 // Keep the reference's 12.95pt first row and 24pt bottom margin.
@@ -1040,7 +1046,7 @@ function normalizeColw(d){
 }
 
 function computeGrid(paper){
-  const p = PAGE[paper.orientation],factor=canvasFactor(paper)/layoutScale(paper);
+  const p = sheetSize(paper),factor=canvasFactor(paper)/layoutScale(paper);
   const cols = Math.floor((referenceWidth(paper)*factor-headerWidthExtra(paper)+0.001)/CW);
   const height=referenceHeader(paper) && paper.orientation==='landscape'?Math.min(p.h-paper.marginY*2,49*RH):p.h-paper.marginY*2;
   let rows=Math.floor((height*factor+.001)/RH);
@@ -1056,7 +1062,7 @@ function gridWithColumnWidths(d,paper=d.paper){
   // 同じ用紙では細い列で増やした列数も保つ。標準列数に戻すと欄が失われる。
   if(paper.orientation===d.paper.orientation && paper.marginX===d.paper.marginX &&
       Number.isInteger(cols) && cols>0 && cols<=120 && Array.isArray(widths) && widths.length===cols &&
-      widths.every(v=>Number(v)>0.3 && Number(v)<4) && widths.reduce((sum,v)=>sum+Number(v)*CW,0)<=(PAGE[paper.orientation].w-paper.marginX*2)*canvasFactor(paper)+0.001) grid.cols=cols;
+      widths.every(v=>Number(v)>0.3 && Number(v)<4) && widths.reduce((sum,v)=>sum+Number(v)*CW,0)<=(sheetSize(paper).w-paper.marginX*2)*canvasFactor(paper)+0.001) grid.cols=cols;
   return grid;
 }
 
@@ -1409,7 +1415,7 @@ function buildRects(d, type, at, opt){
 
   for (const r of rects){
     if (r.c < 0 || r.r < 0 || r.c + r.w > cols || r.r + r.h > rows)
-      return { error:'用紙からはみ出します（A4・1枚に収まる範囲で置いてください）' };
+      return { error:'用紙からはみ出します（用紙1枚に収まる範囲で置いてください）' };
   }
   return { rects };
 }
@@ -1769,7 +1775,7 @@ function pageFooterVisible(d){
   const pages=d.bookPages;
   if(!pages || pages.length<2)return true;
   const index=d.pageIndex || 0;
-  const spread=pages.every((p,i)=>{const paper=(i===index?d:p).paper;return paper.subject!=='国語' && paper.writing==='horizontal' && paper.orientation==='portrait';});
+  const spread=pages.every((p,i)=>{const paper=(i===index?d:p).paper;return !paper.stock && paper.subject!=='国語' && paper.writing==='horizontal' && paper.orientation==='portrait';});
   return !spread || index%2===1 || index===pages.length-1;
 }
 function allPages(d=doc){
@@ -1824,7 +1830,7 @@ async function splitCurrentPage(){
 // A4縦の横書きページを、読む順にA3横へ面付けする。
 function spreadEnabled(d){
   const pages=d.bookPages || [d];
-  return pages.length>1 && allPages(d).every(p=>p.paper.subject!=='国語' && p.paper.writing==='horizontal' && p.paper.orientation==='portrait');
+  return pages.length>1 && allPages(d).every(p=>!p.paper.stock && p.paper.subject!=='国語' && p.paper.writing==='horizontal' && p.paper.orientation==='portrait');
 }
 function pageSvg(p,totals){
   const original=doc,saved={...ui};
@@ -1863,12 +1869,12 @@ function prepareBookPrint(){
   const spread=spreadEnabled(doc),totals=scoreTotals(doc),container=document.createElement('div');container.id='print-book';
   let rules='';
   for(let i=0;i<pages.length;i+=spread?2:1){
-    const size=spread?{w:420,h:297}:PAGE[pages[i].paper.orientation],section=document.createElement('div');
+    const size=spread?{w:420,h:297}:sheetSize(pages[i].paper),section=document.createElement('div');
     section.className='print-page';section.style.cssText='page:book'+i+';width:'+size.w+'mm;height:'+size.h+'mm;display:flex;break-after:'+(i+(spread?2:1)>=pages.length?'auto':'page');
     for(let j=i;j<Math.min(pages.length,i+(spread?2:1));j++){
       const copy=pageSvg(pages[j],totals);copy.style.cssText='width:'+(spread?210:size.w)+'mm;height:'+size.h+'mm;display:block;flex:none';section.append(copy);
     }
-    container.append(section);rules+='@page book'+i+'{size:'+(spread?'A3 landscape':'A4 '+pages[i].paper.orientation)+';margin:0}';
+    container.append(section);rules+='@page book'+i+'{size:'+(spread?'A3 landscape':stockName(pages[i].paper)+' '+pages[i].paper.orientation)+';margin:0}';
   }
   render();
   const style=document.createElement('style');style.textContent=rules+'@media print{body.printing-book{page:book0}}';container.append(style);document.body.append(container);document.body.classList.add('printing-book');printBook=container;
@@ -1882,7 +1888,7 @@ async function addImageFromFile(file){
   const w=Math.min(80,docColumnMM(doc,doc.grid.cols)-10,(docRowMM(doc,doc.grid.rows)-30)*img.width/img.height),h=w*img.height/img.width;
   const y=Math.max(15,contentOrigin(doc).r*RH,...doc.fields.flatMap(f=>f.rects.map(r=>(r.r+r.h)*RH+3)));
   doc.images=doc.images || [];snapshot(['images','paper','grid','colw']);
-  if(y+h>docRowMM(doc,doc.grid.rows)){doc.grid.rows=Math.ceil((y+h+2)/RH/CHAR_ROWS)*CHAR_ROWS;doc.paper.canvasFactor=Math.max(canvasFactor(doc.paper),docRowMM(doc,doc.grid.rows)/(PAGE[doc.paper.orientation].h-2*doc.paper.marginY)*layoutScale(doc.paper));doc.paper.contentScale=Math.min(contentScale(doc),fitContentScale(doc));}
+  if(y+h>docRowMM(doc,doc.grid.rows)){doc.grid.rows=Math.ceil((y+h+2)/RH/CHAR_ROWS)*CHAR_ROWS;doc.paper.canvasFactor=Math.max(canvasFactor(doc.paper),docRowMM(doc,doc.grid.rows)/(sheetSize(doc.paper).h-2*doc.paper.marginY)*layoutScale(doc.paper));doc.paper.contentScale=Math.min(contentScale(doc),fitContentScale(doc));}
   doc.images.push({id:'img'+Date.now(),name:file.name,data:canvas.toDataURL('image/png'),x:5,y,w,h,answerOnly:ui.tab==='answer'});render();editImages();
 }
 async function addGeometricFigure(){
@@ -2238,7 +2244,7 @@ function tablePlacementPlan(f,table){
   }
   for(const b of boxes)for(let c=b.c;c<b.c+b.w;c++)for(let r=b.r;r<b.r+b.h;r++)if(c<0 || r<0 || used.has(c+','+r))throw new Error('表を広げる位置に、ほかの欄や見出しがあります。表を空いた場所へ移動してから行・列を追加してください。');
   if(grid.cols!==doc.grid.cols || grid.rows!==doc.grid.rows){
-    const p=PAGE[trial.paper.orientation];trial.paper.canvasFactor=Math.max(1,docColumnMM(trial,grid.cols)/(p.w-trial.paper.marginX*2),grid.rows*RH/(p.h-trial.paper.marginY*2));
+    const p=sheetSize(trial.paper);trial.paper.canvasFactor=Math.max(1,docColumnMM(trial,grid.cols)/(p.w-trial.paper.marginX*2),grid.rows*RH/(p.h-trial.paper.marginY*2));
     trial.paper.contentScale=Math.min(contentScale(doc),fitContentScale(trial));
   }
   return {rect,label,trial};
@@ -2408,7 +2414,7 @@ function flowingAnswerPlan(d, f, text, forExcel=false, whole=false){
   if(!whole && subjectLayout(d) && f.type===6 && !f.note && !text.includes('\n') && f.rects[0].h>CHAR_ROWS){
     const single=flowingAnswerPlan(d,f,text,forExcel,true);
     // 数値や単位の途中で折り返さない。
-    if(single.used>=single.need && (f.auto?.kind==='formula' || /^[+−-]?[0-9０-９.．]+$/.test(text)))return single;
+    if(single.used>=single.need && (f.auto?.kind==='formula' || (f.auto?.kind==='word' && single.out[0]?.size>=10) || (d.paper.subject==='英語' && /^\S+$/.test(text)) || /^[+−-]?[0-9０-９.．]+$/.test(text)))return single;
     const split=flowingAnswerPlan(d,f,text,forExcel,'split');
     return single.used>=single.need && (single.out[0]?.size || 0)>=(split.out[0]?.size || 0)?single:split;
   }
@@ -3003,8 +3009,8 @@ function render(singlePage=false){
   svg.setAttribute('viewBox', '0 0 '+p.w+' '+p.h);
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   fitPreview(p);
-  document.documentElement.style.setProperty('--pw', PAGE[doc.paper.orientation].w+'mm');
-  document.documentElement.style.setProperty('--ph', PAGE[doc.paper.orientation].h+'mm');
+  document.documentElement.style.setProperty('--pw', sheetSize(doc.paper).w+'mm');
+  document.documentElement.style.setProperty('--ph', sheetSize(doc.paper).h+'mm');
   setPageRule(doc.paper.orientation);
   while (svg.firstChild) svg.removeChild(svg.firstChild);
   svg.appendChild(el('rect',{x:0,y:0,width:p.w,height:p.h,fill:'#fff'}));
@@ -3142,7 +3148,7 @@ function drawStatus(){
   const mi = modeInfo();
   chip(mi.t, 'mode '+mi.cls);
   if(spreadEnabled(doc))chip('プレビュー・PDF：A3横／A4縦を左から2ページずつ');
-  chip('用紙：A4 '+(doc.paper.orientation==='landscape'?'横':'縦')+' ／ '+doc.grid.cols+'列 × '+doc.grid.rows+'行 ／ 余白'+doc.paper.marginX+'mm・'+doc.paper.marginY+'mm');
+  chip('用紙：'+stockName(doc.paper)+' '+(doc.paper.orientation==='landscape'?'横':'縦')+' ／ '+doc.grid.cols+'列 × '+doc.grid.rows+'行 ／ 余白'+doc.paper.marginX+'mm・'+doc.paper.marginY+'mm');
   chip('用紙内の倍率：'+(Math.round(contentScale(doc)*10000)/100)+'％');
   chip('カーソル：'+(ui.cur.c+1)+'列 '+(ui.cur.r+1)+'行');
   chip('欄：'+doc.fields.length+'個');
@@ -3159,15 +3165,15 @@ function drawStatus(){
   else chip('配点：合計'+t['合計']+'／満点'+targetScore(doc)+'点','warn');
   const out = outsideCount(doc);
   if (out) chip('⚠ '+out+'か所が用紙の外にあります', 'bad');
-  else if(contentScale(doc)>fitContentScale(doc)+.00001)chip('A4の余白を超えています。「A4に合わせる」で縮小できます','warn');
-  else chip('A4・1枚に収まっています');
+  else if(contentScale(doc)>fitContentScale(doc)+.00001)chip('用紙の余白を超えています。「用紙に合わせる」で縮小できます','warn');
+  else chip(stockName(doc.paper)+'・1枚に収まっています');
 }
 
 // 印刷時の用紙サイズを常に用紙の向きに合わせておく
 function setPageRule(orientation){
   let st = document.getElementById('page-rule');
   if (!st){ st = document.createElement('style'); st.id = 'page-rule'; document.head.appendChild(st); }
-  const want = '@page{size:A4 '+(orientation==='landscape'?'landscape':'portrait')+';margin:0}';
+  const want = '@page{size:'+stockName(doc.paper)+' '+(orientation==='landscape'?'landscape':'portrait')+';margin:0}';
   if (st.textContent !== want) st.textContent = want;
 }
 
@@ -3185,7 +3191,7 @@ function fitPreview(p){
   const z = document.getElementById('zoom-label');
   if (z) z.textContent = ui.zoom ? Math.round(ui.zoom*100)+'%' : '画面に合わせる';
 }
-window.addEventListener('resize', ()=>{ if (doc) fitPreview(PAGE[doc.paper.orientation]); });
+window.addEventListener('resize', ()=>{ if (doc) fitPreview(sheetSize(doc.paper)); });
 
 const ZOOMS = [0.6,0.75,0.9,1,1.25,1.5,2,2.5,3];
 function setZoom(dir){
@@ -3199,7 +3205,7 @@ function setZoom(dir){
       ui.zoom = j || ZOOMS[0];
     }
   }
-  fitPreview(PAGE[doc.paper.orientation]);
+  fitPreview(sheetSize(doc.paper));
 }
 
 // 文字が使うマスの範囲。大問番号のように幅をまたぐものも正しく数える
@@ -5440,7 +5446,7 @@ function buildXlsx(){
         merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>' : '')+
       '<printOptions horizontalCentered="1" verticalCentered="1"/>'+
       '<pageMargins left="0" right="0" top="0" bottom="0" header="0" footer="0"/>'+
-      '<pageSetup paperSize="9" fitToWidth="1" fitToHeight="1" orientation="'+doc.paper.orientation+'"/>'+
+      '<pageSetup paperSize="'+(doc.paper.stock==='A3'?8:9)+'" fitToWidth="1" fitToHeight="1" orientation="'+doc.paper.orientation+'"/>'+
       (sh.drawingXml ? '<drawing r:id="rId1"/>' : '')+
       '</worksheet>';
   });
@@ -5796,7 +5802,7 @@ function ask(title, rows){
 // 画面の文字の大きさを反映する
 function applyUiSize(){
   document.body.classList.toggle('ui-lg', !!options.uiLarge);
-  if (doc){ fitPreview(PAGE[doc.paper.orientation]); render(); }
+  if (doc){ fitPreview(sheetSize(doc.paper)); render(); }
 }
 
 /* まとめて直すときの相手（☑ → 選んだ範囲 → カーソルの下 の順にさがす） */
@@ -6093,7 +6099,7 @@ ${guideToken('question','2')}￥${guideToken('answer','太陽')}</pre><p>これ�
     '<details><summary>￥区切り・指数・組み合わせ・ふりがな</summary><pre>1￥答え、続きの文章￥2￥知\n2￥x^{n+1} + 3C1￥3￥知￥数式\n3￥漢字《かんじ》￥2￥知</pre><p>￥（半角¥・バックスラッシュも可）のある行では「、」やカンマは答えの一部です。数字だけの答えを貼るときは「答えだけを1行ずつ入力」にチェックするか「入力表」を使います。</p></details>'+
     '<details><summary>ページを増やす・画像を置く・満点を変える</summary><p>左のページ欄で追加・切り替え・削除。「読みやすい大きさで分割」は倍率を指定して現在のページを分けます。保存・Excel・PDFは全ページが対象です。「画像を追加」からPNG/JPEG/WebPを選び、位置と大きさを調整します。「模範解答だけに表示」も選べます。「満点・採点の設定」では20点満点・配点なし・観点なしを設定できます。</p></details>'+
     '<details><summary>表を作る・行や列を追加する</summary><p>欄の種類で「表」を選び、「表の行・列・文字を編集」を開きます。入力例は <code>1￥￥4￥知￥表￥3×4</code>（3列×4行）。作成後は表をダブルクリックするか「表の行・列を編集」から編集できます。選んだセルの上下に行、左右に列を追加・削除できます。見出しは「解答用紙にも印刷」を選びます。</p></details>'+
-    '<details><summary>用紙に入りきらない・欄を調整したい</summary><p>問題が多い場合も、作業領域を広げて全問を生成します。左の「用紙・設定」タブでA4縦・横と倍率を選べます。「A4に合わせる」で全体を用紙に収められます。確認画面の各問の「細かな設定」では字数・幅・高さなどを変更できます。</p></details>'+
+    '<details><summary>用紙に入りきらない・欄を調整したい</summary><p>英語・社会・数学・理科は最初にA4縦かA3横を選べます。問題数や解答の長さに合わせて欄や間隔を調整し、収まらないときは同じ用紙サイズでページを分けます。「用紙に合わせる」で全体を用紙に収められます。確認画面の各問の「細かな設定」では字数・幅・高さなどを変更できます。</p></details>'+
     '<details><summary>手で欄を作る・キーボード操作一覧</summary>'+
     h2('① 欄を置く（数字キー・左のボタン）')+
     table(ord.map((t,i) => row(keyOf(i), fieldName(t)+
@@ -6154,7 +6160,7 @@ ${guideToken('question','2')}￥${guideToken('answer','太陽')}</pre><p>これ�
 /* 用紙だけを大きく見る（道具と帯を隠す） */
 function toggleZen(){
   const on = document.body.classList.toggle('zen');
-  if (doc) { fitPreview(PAGE[doc.paper.orientation]); render(); }
+  if (doc) { fitPreview(sheetSize(doc.paper)); render(); }
   toast(on ? '用紙だけを大きく表示しています（Z か Esc でもどる）' : 'もとの表示に戻しました');
 }
 
@@ -6248,7 +6254,7 @@ async function openSettings(){
     {key:'term',label:'学期',type:'text',value:p.term,hint:'例：２学期中間（空欄でも可）'},
     {key:'testName',label:'テスト名',type:'text',value:p.testName,hint:'例：学年末テスト'},
     {key:'writing',label:'文字の向き',type:'seg',value:p.writing,options:[['vertical','縦書き'],['horizontal','横書き']]},
-    {key:'orientation',label:'用紙の向き',type:'seg',value:p.orientation,options:[['landscape','A4横'],['portrait','A4縦']]},
+    {key:'orientation',label:'用紙の向き',type:'seg',value:p.orientation,options:[['landscape',stockName(p)+'横'],['portrait',stockName(p)+'縦']]},
     {key:'numberStyle',label:'番号',type:'seg',value:p.numberStyle,options:[['kanji','漢数字'],['arabic','算用数字']]},
     {key:'nameOrder',label:'氏名欄',type:'seg',value:p.nameOrder,options:[['full','○年○組○番'],['short','○組○番']]},
     {key:'margin',label:'余白',type:'seg',value:String(p.marginX),options:[['8','狭い 8mm'],['10','10mm'],['12','12mm']]},
@@ -6282,7 +6288,7 @@ async function openSettings(){
   doc.grid = nextGrid;
   normalizeColw(doc);
   if(paperSizeChanged){
-    const sheet=PAGE[p.orientation];
+    const sheet=sheetSize(p);
     p.canvasFactor=Math.max(1,gridWmm()/(sheet.w-p.marginX*2),docRowMM(doc,doc.grid.rows)/(sheet.h-p.marginY*2));
     p.contentScale=fitContentScale(doc);
   }
@@ -6301,7 +6307,7 @@ async function printSheet(){
   if (inFrame) return noSaveHere('PDF');
   const v = await ask('PDFで保存する前に', [
     {key:'ok',label:'確認しました',type:'check',value:true,
-     hint:'印刷画面で「用紙サイズ：'+(spreadEnabled(doc)?'A3・横向き':'A4')+'」「余白：なし」「倍率：100%」「ヘッダーとフッター：オフ」にしてください。'+(spreadEnabled(doc)?'左右にA4縦を並べて印刷します。Excelは編集用のA4ページ別シートです。':'正本は Excel 出力です。')}
+     hint:'印刷画面で「用紙サイズ：'+(spreadEnabled(doc)?'A3・横向き':stockName(doc.paper))+'」「余白：なし」「倍率：100%」「ヘッダーとフッター：オフ」にしてください。'+(spreadEnabled(doc)?'左右にA4縦を並べて印刷します。Excelは編集用のA4ページ別シートです。':'正本は Excel 出力です。')}
   ]);
   if (!v || !v.ok) return;
   setPageRule(doc.paper.orientation);
@@ -6323,7 +6329,7 @@ const TEMPLATES = {
 function applyTemplate(subject){
   if (subjectLayout(doc)){
     const rows=parseAutoAnswers(SUBJECT_SAMPLES[subject],{subject,groupStyle:'digit'});
-    const next=buildAutoDocument(rows,subject,doc.paper);
+    const next=doc.paper.stock?layoutForStock(rows,doc.paper,doc.paper.title)[0]:buildAutoDocument(rows,subject,doc.paper);
     next.answers={}; next.answerGraphs={};
     next.fields.forEach(f=>{f.auto.kindAuto=false;});
     // A template is a blank worksheet, not a hidden model answer.
@@ -7130,6 +7136,65 @@ function autoFitSummary(paper){
   const fit=paper.autoFit;
   return fit ? '大問間の空白'+fit.gapPercent+'％・欄幅'+fit.widthPercent+'％' : '';
 }
+// 同じ用紙では標準欄の高さを統一。余白、幅、行高の順に候補を試す。
+function layoutForStock(rows,paper,title){
+  const subject=paper.subject,wide=paper.stock==='A3';
+  const base={...paper,contentScale:1,layoutScale:1,canvasFactor:1};
+  delete base.scoreBoxPosition;
+  const groups=new Map();
+  for(const r of rows){if(!groups.has(r.group))groups.set(r.group,[]);groups.get(r.group).push(r);}
+  const ordered=[...groups.values()].flat();
+  validateCompletionGroups(ordered);
+  function place(items){
+    const n=items.length,perSide=wide?n/2:n;
+    const cuts=[];
+    for(let i=1;i<n;i++){
+      if(items[i].completeGroup && items[i].completeGroup===items[i-1].completeGroup)continue;
+      cuts.push(i);
+    }
+    const cost=i=>Math.abs(i-n/2)+(items[i].group===items[i-1].group?n*.13:0);
+    cuts.sort((a,b)=>cost(a)-cost(b));
+    const split=wide && cuts.length && !items.some(r=>r.w>16)?cuts[0]:0;
+    const regular=SUBJECT_LAYOUTS[subject].shortH;
+    const roomy=perSide>=10 && perSide<=30?Math.min(2.5,regular+.5):regular;
+    const options=[[roomy,1,1,0],[regular,1,.5,0],[regular,.94,.5,1],
+      [Math.max(1,regular-.5),.94,.5,1],[Math.max(1,regular-.5),.88,0,1],
+      [subject==='数学' && items.some(r=>r.kind==='formula')?1.5:1,.86,0,1]];
+    for(const [height,width,gap,compact] of options){
+      let cut=split,best=null,bestScore=Infinity;
+      const tried=new Set();
+      for(let pass=0;pass<(split?3:1);pass++){
+        tried.add(cut);
+        try{
+          const d=buildAutoLayout(items,subject,base,title,{canvas:1,width,gap,height,compact,cut});
+          if(!cut)return [d];
+          const depth=[0,0];
+          d.fields.forEach((f,i)=>{for(const r of f.rects)depth[+(i>=cut)]=Math.max(depth[+(i>=cut)],r.r+r.h-H_TITLE_H);});
+          const imbalance=Math.abs(depth[0]-depth[1]);
+          const penalty=items[cut-1].group===items[cut].group?7:0;
+          const score=imbalance+penalty+Math.abs(n/2-cut)*.25;
+          if(score<bestScore){bestScore=score;best=d;}
+          if(score<=6)break;
+          const target=cut+(depth[1]-depth[0])*n/(2*(depth[0]+depth[1]));
+          const better=cuts.reduce((a,b)=>Math.abs(b-target)<Math.abs(a-target)?b:a);
+          if(tried.has(better))break;
+          cut=better;
+        }catch(e){
+          if(!e.autoCapacity)throw e;
+          if(!cut)break;
+          const next=cuts.filter(i=>!tried.has(i) && (e.right?i>cut:i<cut)).sort((a,b)=>Math.abs(a-cut)-Math.abs(b-cut))[0];
+          if(!next)break;
+          cut=next;
+        }
+      }
+      if(best)return [best];
+    }
+    if(!cuts.length)return [buildAutoDocument(items,subject,base,title)];
+    const middle=cuts[0];
+    return [...place(items.slice(0,middle)),...place(items.slice(middle))];
+  }
+  return place(ordered);
+}
 function buildAutoLayout(rows, subject, currentPaper, initialTitle, fit){
   validateCompletionGroups(rows);
   const beforeUid = uid;
@@ -7149,12 +7214,14 @@ function buildAutoLayout(rows, subject, currentPaper, initialTitle, fit){
   const gapCols=vertical ? gapCount : 0;
   d.grid.cols=Math.floor(((printableW(d)-headerWidthExtra(d.paper))/CW-headerCols-gapCols*fit.gap+0.0001)/fit.width)+headerCols+gapCols;
   d.colw=Array.from({length:d.grid.cols},(_,c)=>c<d.grid.cols-headerCols ? fit.width : 1);normalizeColw(d);if(referenceHeader(d.paper))d.colw[0]=referenceFirstCol()*fit.width;
-  const capacity=message=>Object.assign(new Error(message),{autoCapacity:true});
+  const middle=fit.cut?Math.floor((d.grid.cols-1)/2):d.grid.cols;
+  let limit=middle,right=false;
+  const capacity=message=>Object.assign(new Error(message),{autoCapacity:true,right});
   const used = new Set(headerLayout(d).reserved);
   const origin = contentOrigin(d);
   let head = {...origin}, active = null, cur, minC, maxR, groupTop, questionMain='', questionFrame=null, subMain='', subFrame=null;
   const clash = r => {
-    if (r.c < 0 || r.r < 0 || r.c+r.w > d.grid.cols || r.r+r.h > d.grid.rows) return true;
+    if (r.c < 0 || r.r < 0 || r.c+r.w > limit || r.r+r.h > d.grid.rows) return true;
     for (let c=r.c;c<r.c+r.w;c++) for (let y=r.r;y<r.r+r.h;y++) if (used.has(c+','+y)) return true;
     return false;
   };
@@ -7175,6 +7242,10 @@ function buildAutoLayout(rows, subject, currentPaper, initialTitle, fit){
   for (const [i,row] of ordered.entries()){
     const error = autoRowError(row);
     if (error) throw new Error((i+1)+'問目：'+error);
+    if(fit.cut && i===fit.cut){
+      finishGroup();active=null;right=true;limit=d.grid.cols;
+      origin.c=middle+1;head={...origin};
+    }
     if (row.group !== active){
       finishGroup();
       // 空白の物理幅をすべての大問でそろえる。横書きは半行まで。
@@ -7182,8 +7253,8 @@ function buildAutoLayout(rows, subject, currentPaper, initialTitle, fit){
         if(vertical) d.colw[minC-1]=fit.gap;
         head = vertical ? {c:minC-2,r:origin.r} : {c:origin.c,r:maxR+Math.round(CHAR_ROWS*fit.gap)};
       }
-      const hd = vertical ? {c:head.c,r:head.r,w:1,h:1} : {c:head.c,r:head.r,w:headingAbove?d.grid.cols-head.c:1,h:CHAR_ROWS};
-      if (clash(hd)) throw capacity((i+1)+'問目の大問見出しがA4に入りません。');
+      const hd = vertical ? {c:head.c,r:head.r,w:1,h:1} : {c:head.c,r:head.r,w:headingAbove?limit-head.c:1,h:CHAR_ROWS};
+      if (clash(hd)) throw capacity((i+1)+'問目の大問見出しが用紙に入りません。');
       take(hd);
       d.texts[hd.c+','+hd.r] = {t:row.group,size:Math.min(14,24/Math.max(1,autoLength(row.group))),bold:true,box:!headingAbove,autoGroup:true};
       cur = vertical ? {c:head.c,r:head.r+1} : headingAbove?{c:head.c,r:head.r+CHAR_ROWS}:{c:head.c+1,r:head.r};
@@ -7197,6 +7268,14 @@ function buildAutoLayout(rows, subject, currentPaper, initialTitle, fit){
     const defaultW = autoChoiceKind(row.kind)==='essay' ? essaySize(subject).w : row.kind === 'word' ? (vertical ? 1 : Math.max(2,n)) : (vertical ? Math.max(1,Math.ceil(n/18)) : Math.min(12,d.grid.cols-3));
     const defaultH = autoChoiceKind(row.kind)==='essay' ? essaySize(subject).h : row.kind === 'word' ? (vertical ? Math.max(2,n) : 1) : (vertical ? Math.min(18,Math.max(4,n)) : Math.max(2,Math.ceil(n/12)));
     const size=subjectAnswerSize(row,d);
+    if(size && fit.height && type===6){
+      size.h=Math.max(fit.height,Math.min(4,String(row.answer).split('\n').length));
+      if(fit.compact && !row.w){
+        const units=answerUnits(row.answer);
+        if(row.kind==='formula')size.w=Math.min(size.w,Math.max(3,Math.ceil(units*.65+1)));
+        if(row.kind==='word' && units<=4)size.w=Math.min(size.w,units<=2?2:3);
+      }
+    }
     const opt = {table:row.table,n:row.kind==='kanbun' ? parseKanbun(row.answer).length : row.n, tate:row.h || (size ? size.h : defaultH), yoko:row.w || (size ? size.w : defaultW), w:row.w || (row.kind==='table'?3:6), h:row.h || (row.kind==='table'?3:6)};
     let got = null;
     for (let attempt=0;attempt<d.grid.cols+d.grid.rows;attempt++){
@@ -7221,7 +7300,7 @@ function buildAutoLayout(rows, subject, currentPaper, initialTitle, fit){
       minC = Math.min(minC,cur.c); maxR = Math.max(maxR,cur.r+CHAR_ROWS);
       if (cur.c < 0 || cur.r >= d.grid.rows) break;
     }
-    if (!got) throw capacity((i+1)+'問目（大問'+row.group+' '+row.label+'）がA4に入りません。');
+    if (!got) throw capacity((i+1)+'問目（大問'+row.group+' '+row.label+'）が用紙に入りません。');
     const id = 'f'+(i+1);
     const {answer, warnings, questionId, subQuestionId, ...spec} = row;
     const f = {id,type,rects:got.rects,chars:fixed ? row.n : n,exact:!row.eight,
@@ -7250,8 +7329,10 @@ function buildAutoLayout(rows, subject, currentPaper, initialTitle, fit){
     }
     got.rects.forEach(take); d.fields.push(f);
     if (row.answer){
-      const plan = answerPlan(d,f,row.answer);
-      if (plan.need > plan.room) throw new Error((i+1)+'問目の模範解答が欄に入りきりません。字数・幅・高さを大きくしてください。');
+      if(!fit.height){
+        const plan=answerPlan(d,f,row.answer);
+        if(plan.need>plan.room)throw new Error((i+1)+'問目の模範解答が欄に入りきりません。字数・幅・高さを大きくしてください。');
+      }
       d.answers[id] = row.answer;
       if(type===7 && looksLikeGraph(row.answer)) d.answerGraphs[id]=graphRange(row.graphRange);
     }
@@ -7264,13 +7345,14 @@ function buildAutoLayout(rows, subject, currentPaper, initialTitle, fit){
   finishGroup();
   if(!vertical){
     // お手本の表と同じく、同じ行の短答・記述・番号欄の下端をそろえる。
+    const band=(f,r)=>fit.cut && f.rects[0].c>=middle+1?r+d.grid.rows:r;
     const bottoms=new Map(),aligned=d.fields.filter(f=>[2,6].includes(f.type) && !f.fixedChars && f.rects.length===1);
-    for(const f of aligned){const r=f.label?.r ?? f.rects[0].r;bottoms.set(r,Math.max(bottoms.get(r) || r,...f.rects.map(b=>b.r+b.h)));}
+    for(const f of aligned){const r=f.label?.r ?? f.rects[0].r;bottoms.set(band(f,r),Math.max(bottoms.get(band(f,r)) || r,...f.rects.map(b=>b.r+b.h)));}
     // 字数マスと並ぶ短答は基本の高さを保つ。長い式・記述につられて伸ばさない。
-    const fixedRows=new Set(d.fields.filter(f=>f.fixedChars).map(f=>f.rects[0].r));
+    const fixedRows=new Set(d.fields.filter(f=>f.fixedChars).map(f=>band(f,f.rects[0].r)));
     for(const f of aligned){
-      const r=f.label?.r ?? f.rects[0].r,bottom=bottoms.get(r);
-      if(!fixedRows.has(r) && !f.auto.h)f.rects[0].h=bottom-f.rects[0].r;
+      const r=f.label?.r ?? f.rects[0].r,bottom=bottoms.get(band(f,r));
+      if(!fixedRows.has(band(f,r)) && !f.auto.h)f.rects[0].h=bottom-f.rects[0].r;
     }
     // 指定した欄の高さ・字数マス・表・グラフを保ち、番号を対応する欄に合わせる。
     for(const f of d.fields){
@@ -7326,7 +7408,7 @@ function currentAutoRows(d=doc){
     return {...fallback,...(f.auto || {}),fieldId:f.id,completeGroup:f.completeGroup || '',aspectDefault:!!(f.auto || {}).aspectDefault && f.aspect===(f.auto || {}).aspect,answer,...(f.type===12?{table:tableSpec(f.table),w:f.table.cols,h:f.table.rows}:{}),kanbunGiven:f.kanbunGiven || '',graphRange:(d.answerGraphs || {})[f.id] || (f.auto || {}).graphRange,points:f.points || 0,aspect:f.aspect || '知技',
       complete:!!f.complete,eight:f.type===5 && !f.exact,n:f.fixedChars === false ? (f.auto || {}).n || Math.max(1,autoLength(answer)) : f.chars || fallback.n,
       label:parentLabel+subParentLabel+(f.label ? (d.texts[f.label.c+','+f.label.r] || {}).t || '' : ''),
-      ...(autoChoiceKind((f.auto || {}).kind || kind)==='essay' ? {w:rect.w,h:subjectLayout(d)?rect.h/CHAR_ROWS:Math.ceil(rect.h/CHAR_ROWS)} : {}),
+      ...(autoChoiceKind((f.auto || {}).kind || kind)==='essay' && !(d.paper.stock && f.auto) ? {w:rect.w,h:subjectLayout(d)?rect.h/CHAR_ROWS:Math.ceil(rect.h/CHAR_ROWS)} : {}),
       warnings:((f.auto || {}).warnings || []).filter(w=>!(w.startsWith('配点') && f.points!==(f.auto || {}).points) && !(w.startsWith('観点') && f.aspect!==(f.auto || {}).aspect)),
       appearance:Object.fromEntries(['textPt','textScale','fill','line','note','notePos','guides','targetWords','answerStyles'].filter(k=>f[k]!==undefined).map(k=>[k,f[k]]))};
   });
@@ -7360,6 +7442,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
   const wholeBook=!!(doc?.bookPages?.length>1);
   let rows=(wholeBook?allPages().flatMap((p,i)=>(currentAutoRows(p) || []).map(r=>({...r,fieldId:'p'+i+'/'+r.fieldId,completeGroup:r.completeGroup?'p'+i+'/'+r.completeGroup:''}))):currentAutoRows()) || [], parsedText='',scoringDirty=false;
   const initialScoring=(doc && doc.paper.autoScoring) || options.autoScoring || {points:2,aspect:'知技',aspectRanges:[]};
+  const startingCount=rows.length;
   const hadDoc=!!doc, selected=new Set(), groups=new Set(rows.map(r=>r.group));
   const initialGroup=rows.length ? rows[rows.length-1].group : '一'; groups.add(initialGroup);
   const pointValues=[0,1,2,3,4,5,6,7,8,9,10,15,20,25,30,40,50,100];
@@ -7484,7 +7567,21 @@ function openAnswerGenerator(initialTitle='',creation=null){
   });
   q('#auto-back').onclick=()=>{ showStep('input');if(bulkPanel.hidden){q('#auto-input-table').click();return;} if(!bulkPanel.hidden){q('#bulk-tab-write').click();source.focus();}else q('#auto-method-table').focus(); };
   wireTabKeys(q('.auto-steps'));
-  q('#auto-subject').value=doc ? doc.paper.subject : '国語';
+  q('#auto-subject').value=doc ? doc.paper.subject : creation?.subject || '国語';
+  const stockLabel=document.createElement('label');
+  stockLabel.innerHTML='用紙 <select id="auto-stock"><option value="A4">A4 縦</option><option value="A3">A3 横</option></select>';
+  q('#auto-subject').after(stockLabel);
+  const stock=q('#auto-stock');
+  function syncStock(){
+    const subject=q('#auto-subject').value;
+    stockLabel.hidden=!SUBJECT_LAYOUTS[subject];
+    stock.value=doc?.paper.subject===subject?stockName(doc.paper):creation?.subject===subject?creation.stock || defaultStock(subject):defaultStock(subject);
+  }
+  syncStock();
+  stock.onchange=()=>{
+    const mode=q('#auto-update-mode');
+    if(mode){mode.value='rebuild';mode.dispatchEvent(new Event('change'));status.textContent='用紙サイズの変更時は全問を再配置します。手動で移動した位置はリセットされます。';}
+  };
   const layoutChoice=document.createElement('label');layoutChoice.className='desc';
   layoutChoice.innerHTML='大問の見出し <select id="auto-group-heading"><option value="above">欄の上（Wordのお手本に近い）</option><option value="side">欄の左（従来の配置）</option></select>';
   reviewSettings.appendChild(layoutChoice);
@@ -7522,7 +7619,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
     if(defaultAspect){r.aspect=defaultAspect;r.warnings=r.warnings.filter(w=>!w.startsWith('観点'));}
     else if (!r.completeGroup && (r.aspectAuto || r.warnings.includes('観点を推定'))) r.aspect=['essay','sentence','working','chars','graph','blank'].includes(r.kind)?'思判表':'知技';
     r.kind=autoChoiceKind(r.kind);
-    if(r.kind==='essay'){const size=essaySize(q('#auto-subject').value);r.w=r.w || size.w;r.h=r.h || size.h;}
+    if(r.kind==='essay' && !SUBJECT_LAYOUTS[q('#auto-subject').value]){const size=essaySize(q('#auto-subject').value);r.w=r.w || size.w;r.h=r.h || size.h;}
     if(r.kind==='word'){r.w=0;r.h=0;}
   };
   const syncControls=card=>{
@@ -7587,6 +7684,11 @@ function openAnswerGenerator(initialTitle='',creation=null){
     }).join('');
     status.textContent=rows.length ? rows.length+'問・合計'+scoringItems(rows).reduce((s,r)=>s+r.points,0)+'点。確認したら、下のボタンで反映してください。':'模範解答を入力し「読み取って一覧にする」を押してください。';
     q('#auto-apply').disabled=!rows.length;
+    if(hadDoc && !stockLabel.hidden && rows.length!==startingCount){
+      const mode=q('#auto-update-mode');
+      mode.value='rebuild';mode.dispatchEvent(new Event('change'));
+      reviewList.firstElementChild.textContent='問題数が変わったので、選んだ用紙に全問を再配置します。手動で移動した位置や書き込みはリセットされます。';
+    }
     wrap.querySelectorAll('option[value="customA"],option[value="customB"]').forEach(n=>{const i=n.value==='customA'?0:1;n.textContent=customName(i)+'（'+customCells(i)+'セル）';});
     q('#auto-rows').querySelectorAll('[data-row]').forEach(syncControls);
     if (writeSource) syncSource();
@@ -7595,7 +7697,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
     try {
       if(!source.value.trim()){
         if(!window.confirm('入力されてへんで？ このまま空欄の用紙で作り始めますか？'))return;
-        const blank=newDoc(q('#auto-subject').value);applyCreationPaper(blank.paper,creation,initialTitle);
+        const blank=newDoc(q('#auto-subject').value);setupBlankStock(blank,stock.value);applyCreationPaper(blank.paper,creation,initialTitle);
         if(hadDoc)bookSnapshot();doc=blank;close();startApp(true);return;
       }
 
@@ -7611,7 +7713,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
     status.textContent='入力例を入れました。自由に直してから「読み取って一覧にする」を押してください。';
     source.focus();
   };
-  q('#auto-subject').onchange=()=>{ updateSubjectHint(); drawRows(); };
+  q('#auto-subject').onchange=()=>{ syncStock();updateSubjectHint(); drawRows(); };
   q('#auto-parse').onclick=parse;
   q('#auto-answers-only').onchange=()=>{scoringDirty=true;};
   const sourceBatch=mountInputBatch(inputBatchHost,{prefix:'source-bulk',subject:()=>q('#auto-subject').value,status,
@@ -7787,6 +7889,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
       const scoring=scoringSettings();
       const subject=q('#auto-subject').value;
       if(hadDoc && q('#auto-update-mode').value==='preserve'){
+        if(!stockLabel.hidden && stock.value!==stockName(doc.paper))throw new Error('用紙サイズを変える場合は「用紙を作り直す」を選んでください。');
         if(subject!==doc.paper.subject)throw new Error('教科を変える場合は「まとめて変更・配置」の反映方法で「用紙を作り直す」を選んでください。');
         const pages=allPages(),sets=pages.map(()=>[]);
         for(const row of rows){const match=/^p([0-9]+)\/(.+)$/.exec(row.fieldId || ''),index=match?+match[1]:0;if(!sets[index])throw new Error('元のページが見つかりません。用紙を作り直してください。');sets[index].push({...row,fieldId:match?match[2]:row.fieldId,completeGroup:row.completeGroup?.replace(/^p[0-9]+\//,'') || ''});}
@@ -7797,9 +7900,11 @@ function openAnswerGenerator(initialTitle='',creation=null){
       }
       const basePaper=doc?.paper.subject===subject?{...doc.paper}:creation?applyCreationPaper({...newDoc(subject).paper},creation,initialTitle):null;
       const generationPaper=subject==='国語'?basePaper:{...(basePaper || newDoc(subject).paper),groupHeading:q('#auto-group-heading').value,title:doc?.paper.title ?? (creation?initialTitle:(initialTitle || newDoc(subject).paper.title))};
-      let next=buildAutoDocument(rows,subject,generationPaper,initialTitle);
-      let generated=null;
-      if(next.paper.subject!=='国語' && next.paper.writing==='horizontal' && next.paper.orientation==='portrait' && contentScale(next)<.95){
+      const adaptive=SUBJECT_LAYOUTS[subject] && generationPaper.writing==='horizontal';
+      let generated=adaptive?layoutForStock(rows,chooseStock(generationPaper,stock.value),initialTitle):null;
+      let next=generated?generated[0]:buildAutoDocument(rows,subject,generationPaper,initialTitle);
+      if(generated)generated.forEach(p=>p.paper.autoScoring=scoring);
+      if(!adaptive && next.paper.subject!=='国語' && next.paper.writing==='horizontal' && next.paper.orientation==='portrait' && contentScale(next)<.95){
         generated=buildPageDocuments(rows,subject,next.paper,initialTitle,1);
         generated.forEach(p=>p.paper.autoScoring=scoring);
         next=generated[0];
@@ -7825,6 +7930,17 @@ function openAnswerGenerator(initialTitle='',creation=null){
   drawRows(); if (rows.length) syncSource();initialCancelState=JSON.stringify(rows); showStep(rows.length?'review':'input'); (rows.length?q('#auto-tab-review'):q('#auto-method-table')).focus();if(!rows.length)status.textContent='入力表か一括入力を選んでください。';
 }
 
+function defaultStock(subject){return ['英語','社会'].includes(subject)?'A3':'A4';}
+function chooseStock(p,stock){
+  if(!SUBJECT_LAYOUTS[p.subject] || p.writing!=='horizontal')return p;
+  p.stock=stock || defaultStock(p.subject);
+  p.orientation=p.stock==='A3'?'landscape':'portrait';
+  return p;
+}
+function setupBlankStock(d,stock){
+  chooseStock(d.paper,stock);
+  if(d.paper.stock){d.grid=computeGrid(d.paper);d.colw=[];normalizeColw(d);}
+}
 function applyCreationPaper(p,creation,title){
   p.title=title;
   if(creation){p.grade=creation.grade.replace(/年$/,'');p.testName=creation.testName;p.nameLabel=makeNameLabel(p);}
@@ -7839,6 +7955,19 @@ function openCreationTitle(method,subject,opener){
     '<div class="modal-actions"><button type="button" class="tb" id="creation-back">作り方に戻る</button><button type="submit" class="tb primary" id="creation-next">このタイトルで進む →</button></div></form>';
   document.body.appendChild(wrap);
   const input=wrap.querySelector('#creation-title');
+  const setup=document.createElement('div');setup.className='row';
+  setup.innerHTML='<label for="creation-subject">教科</label><select id="creation-subject">'+Object.keys(SUBJECTS).map(s=>'<option>'+s+'</option>').join('')+'</select><label for="creation-stock">用紙</label><select id="creation-stock"><option value="A4">A4 縦</option><option value="A3">A3 横</option></select>';
+  input.closest('.row').after(setup);
+  const note=document.createElement('p');note.className='desc';
+  note.textContent='問題数と答えの長さに合わせて欄を調整します。A3横は左右2列に配置します。';
+  if(method==='answers')setup.after(note);
+  const course=setup.querySelector('#creation-subject'),stock=setup.querySelector('#creation-stock');
+  course.value=subject || '国語';course.disabled=method!=='answers';
+  course.onchange=()=>{
+    note.hidden=stock.hidden=stock.previousElementSibling.hidden=!SUBJECT_LAYOUTS[course.value];
+    stock.value=defaultStock(course.value);
+  };course.onchange();
+  if(method!=='answers' && !SUBJECT_LAYOUTS[subject])setup.remove();
   const close=()=>{wrap.remove(); opener.focus();};
   wrap.querySelector('#creation-back').onclick=close;
   input.oninput=()=>input.setCustomValidity('');
@@ -7846,8 +7975,8 @@ function openCreationTitle(method,subject,opener){
     e.preventDefault(); const grade=wrap.querySelector('#creation-grade').value.trim(),name=input.value.trim(),title=name;
     if(!grade && !name && !window.confirm('入力されてへんで？ 学年・テスト名を空欄のまま作り始めますか？'))return;
     wrap.remove();
-    if(method==='answers') openAnswerGenerator(title,{grade,testName:name});
-    else {doc=newDoc(subject); applyCreationPaper(doc.paper,{grade,testName:name},title); if(method==='template') applyTemplate(subject); startApp(true);}
+    if(method==='answers') openAnswerGenerator(title,{grade,testName:name,subject:course.value,stock:stock.value});
+    else {doc=newDoc(subject); setupBlankStock(doc,stock.value); applyCreationPaper(doc.paper,{grade,testName:name},title); if(method==='template') applyTemplate(subject); startApp(true);}
   };
   wrap.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();close();}

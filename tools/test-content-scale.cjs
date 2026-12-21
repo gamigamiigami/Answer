@@ -27,8 +27,9 @@ const {spawnSync}=require('node:child_process'),{chromium}=require('playwright')
   console.log('PASS: all 200 questions generate in both writing directions with no overlap or lost answers, A4 ratio, and exact save/load');
   await page.emulateMedia({media:'print'});await page.pdf({path:path.join(out,'large.pdf'),preferCSSPageSize:true,printBackground:true});await page.emulateMedia({media:'screen'});
   // Exercise the actual creation dialog, not only layout helpers.
-  await page.click('#btn-answer-editor');await page.click('#auto-tab-input');
-  await page.fill('#auto-source','1\n'+Array.from({length:120},(_,i)=>(i+1)+',ア,2,知,30字以内').join('\n'));await page.click('#auto-parse');await page.click('#auto-apply');await page.locator('.auto-modal').waitFor({state:'detached'});assert.equal(await page.evaluate(()=>doc.fields.length),120);
+  await page.click('#btn-answer-editor');await page.click('#auto-tab-input');await page.click('#auto-input-bulk');
+  await page.fill('#auto-source','1\n'+Array.from({length:120},(_,i)=>(i+1)+',ア,2,知,30字以内').join('\n'));await page.click('#auto-parse');await page.click('#auto-apply');await page.locator('.auto-modal').waitFor({state:'detached'});assert.equal(await page.evaluate(()=>allPages().reduce((n,p)=>n+p.fields.length,0)),120);
+  await page.click('#workspace-detail');
   const original=await page.evaluate(()=>({fields:JSON.stringify(doc.fields),answers:JSON.stringify(doc.answers),zoom:ui.zoom,scale:contentScale(doc)}));
   await page.click('#side-tab-paper');await page.fill('#content-scale','25');await page.locator('#content-scale').press('Tab');assert.equal(await page.evaluate(()=>contentScale(doc)),.25);
   const changed=await page.evaluate(()=>({fields:JSON.stringify(doc.fields),answers:JSON.stringify(doc.answers),zoom:ui.zoom}));assert.equal(changed.fields,original.fields);assert.equal(changed.answers,original.answers);assert.equal(changed.zoom,original.zoom);
@@ -36,10 +37,10 @@ const {spawnSync}=require('node:child_process'),{chromium}=require('playwright')
   // A slider drag must be a single undoable change.
   await page.locator('#content-scale-range').evaluate(el=>{el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));el.value='35';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});assert.equal(await page.evaluate(()=>contentScale(doc)),.35);await page.click('#btn-undo');assert.equal(await page.evaluate(()=>contentScale(doc)),.25);
   await page.click('#side-tab-paper');await page.selectOption('#paper-orientation','landscape');assert.equal(await page.evaluate(()=>doc.paper.orientation),'landscape');assert.equal(await page.evaluate(()=>JSON.stringify(doc.fields)),original.fields);await page.click('#side-tab-paper');await page.selectOption('#paper-orientation','portrait');
-  await page.click('#side-tab-paper');await page.fill('#content-scale','100');await page.locator('#content-scale').press('Tab');assert.match(await page.locator('#status').innerText(),/A4の余白を超え/);await page.click('#side-tab-paper');await page.click('#content-fit');assert.ok(await page.evaluate(()=>Math.abs(contentScale(doc)-fitContentScale(doc))<1e-10));
+  await page.click('#side-tab-paper');await page.fill('#content-scale','125');await page.locator('#content-scale').press('Tab');assert.match(await page.locator('#status').innerText(),/用紙の余白を超え/);await page.click('#side-tab-paper');await page.click('#content-fit');assert.ok(await page.evaluate(()=>Math.abs(contentScale(doc)-fitContentScale(doc))<1e-10));
   console.log('PASS: real generation flow, size controls, single-step undo, orientations, overflow guidance and fit-to-A4');
   // At a non-default scale the native mouse coordinates must still hit the intended cell.
-  await page.evaluate(()=>{doc=newDoc('国語');startApp();});const legacy=await page.evaluate(()=>docJson(false));
+  await page.evaluate(()=>{doc=newDoc('国語');startApp(true);});const legacy=await page.evaluate(()=>docJson(false));
   await page.locator('#content-scale-range').evaluate(el=>{el.value='50';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});await page.click('#btn-undo');assert.equal(await page.evaluate(()=>docJson(false)),legacy);
   await page.evaluate(()=>setContentScale(50));
   const point=await page.evaluate(()=>{const c=8,r=12,b=svg.getBoundingClientRect(),p=viewportPage(doc);return {c,r,x:b.left+(geo.x0+colXmm(c)+colWmm(c)/2)/p.w*b.width,y:b.top+(geo.y0+(r+.5)*RH)/p.h*b.height};});
@@ -47,9 +48,9 @@ const {spawnSync}=require('node:child_process'),{chromium}=require('playwright')
   const drag=await page.evaluate(()=>{const b=svg.getBoundingClientRect(),p=viewportPage(doc),s=document.querySelector('.score-box').getBoundingClientRect();return {x:s.x+s.width/2,y:s.y+s.height/3,mm:20/b.width*p.w,before:scoreBoxBounds(doc).x};});
   await page.mouse.move(drag.x,drag.y);await page.mouse.down();await page.mouse.move(drag.x-20,drag.y,{steps:5});await page.mouse.up();assert.ok(Math.abs(await page.evaluate(()=>scoreBoxBounds(doc).x)-(drag.before-drag.mm))<.1);
   // Include the independently editable score group, a graph and drawn line in exported geometry.
-  await page.evaluate(()=>{doc=buildAutoDocument(parseAutoAnswers('1\n1,ア,2,知\n2,y=x,3,思,グラフ,6×6'),'数学');doc.drawings=[{k:'line',x1:1,y1:15,x2:3,y2:18,w:'thin'}];startApp();setContentScale(50);});
+  await page.evaluate(()=>{doc=buildAutoDocument(parseAutoAnswers('1\n1,ア,2,知\n2,y=x,3,思,グラフ,6×6'),'数学');doc.drawings=[{k:'line',x1:1,y1:15,x2:3,y2:18,w:'thin'}];startApp(true);setContentScale(50);});
   const saved=await page.evaluate(()=>docJson(false));await page.evaluate(s=>loadWork(s),saved);assert.equal(await page.evaluate(()=>docJson(false)),saved);fs.writeFileSync(path.join(out,'scaled.json'),saved);
-  const download=page.waitForEvent('download');await page.click('#btn-xlsx');await(await download).saveAs(path.join(out,'scaled.xlsx'));
+  await page.click('#workspace-detail');const download=page.waitForEvent('download');await page.click('#btn-xlsx');await(await download).saveAs(path.join(out,'scaled.xlsx'));
   await page.emulateMedia({media:'print'});await page.pdf({path:path.join(out,'scaled.pdf'),preferCSSPageSize:true,printBackground:true});await page.emulateMedia({media:'screen'});
   await page.click('#side-tab-paper');await page.selectOption('#paper-orientation','landscape');await page.emulateMedia({media:'print'});await page.pdf({path:path.join(out,'landscape.pdf'),preferCSSPageSize:true,printBackground:true});await page.emulateMedia({media:'screen'});
   await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('#paper-size-panel').evaluate(el=>el.scrollWidth<=el.clientWidth));await page.screenshot({path:path.join(out,'mobile.png'),fullPage:true});
@@ -62,14 +63,15 @@ from pypdf import PdfReader
 p=Path(sys.argv[1]);d=json.loads((p/'scaled.json').read_text(encoding='utf8'));scale=d['paper']['contentScale']
 b=load_workbook(p/'scaled.xlsx')
 for s in b:
- assert s.page_setup.scale==80 and str(s.page_setup.paperSize)=='9'
+ assert s.sheet_properties.pageSetUpPr.fitToPage and s.page_setup.fitToWidth==s.page_setup.fitToHeight==1 and str(s.page_setup.paperSize)=='9'
  assert s.page_setup.orientation=='portrait'
  assert abs(s.row_dimensions[1].height-13.5*scale)<1e-7
  assert abs(s.cell(1,1).font.sz-18*scale)<1e-7
  width=s.column_dimensions['A'].width
  assert abs((width*7+5)-48*scale)<.01,(width,scale)
- if s.title=='模範解答':assert 'ア' in [c.value for row in s for c in row]
+
 with zipfile.ZipFile(p/'scaled.xlsx') as z:
+ assert 'ア' in z.read('xl/drawings/drawing2.xml').decode()
  root=E.fromstring(z.read('xl/drawings/drawing1.xml'));ns={'x':'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing','a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
  group=next(g for g in root.findall('.//x:grpSp',ns) if g.find('x:nvGrpSpPr/x:cNvPr',ns).attrib['name']=='score-box')
  ext=group.find('x:grpSpPr/a:xfrm/a:ext',ns)

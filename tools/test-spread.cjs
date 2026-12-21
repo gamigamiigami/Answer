@@ -12,13 +12,13 @@ const {spawnSync}=require('node:child_process'),{chromium}=require('playwright')
   await page.goto('http://127.0.0.1:'+server.address().port);
   for(const subject of ['数学','英語','理科','社会']){
    await page.evaluate(subject=>{
-    doc=null;openAnswerGenerator('見開き検証');document.querySelector('#auto-subject').value=subject;
-    const source=document.querySelector('#auto-source');
-    source.value='1\n'+Array.from({length:130},(_,i)=>(i+1)+'￥'+(subject==='英語'?'This is a sample answer.':subject==='数学'?'x^2 + 1/2':'見本の答え')+'￥2￥知').join('\n');
-    source.dispatchEvent(new Event('input',{bubbles:true}));
+    // Saved documents predating the paper selector use pairs of A4 pages.
+    const source='1\n'+Array.from({length:130},(_,i)=>(i+1)+'￥'+(subject==='英語'?'This is a sample answer.':subject==='数学'?'x^2 + 1/2':'見本の答え')+'￥2￥知').join('\n');
+    const rows=parseAutoAnswers(source,{subject,groupStyle:'digit'});
+    const pages=buildPageDocuments(rows,subject,newDoc(subject).paper,'見開き検証',1);
+    pages.forEach(p=>p.paper.autoScoring={points:2,aspect:'知技',aspectRanges:[]});
+    loadWork(JSON.stringify({...pages[0],bookPages:pages,pageIndex:0}));
    },subject);
-   await page.click('#auto-parse');await page.click('#auto-apply');
-   assert.equal(await page.locator('.auto-modal').count(),0);
    const checks=await page.evaluate(()=>({count:allPages().length,fields:allPages().reduce((n,p)=>n+p.fields.length,0),scale:allPages().map(contentScale),spread:spreadEnabled(doc)}));
    assert.ok(checks.count>1);assert.equal(checks.fields,130);assert.ok(checks.scale.every(s=>s>=.95));assert.ok(checks.spread);
    const saved=await page.evaluate(()=>docJson(false));
@@ -38,7 +38,7 @@ const {spawnSync}=require('node:child_process'),{chromium}=require('playwright')
   await page.evaluate(()=>switchPage(1));
   const beforeEdit=await page.evaluate(()=>docJson(false));
   const otherPages=await page.evaluate(()=>allPages().filter((_,i)=>i!==1));
-  await page.click('#btn-answer-editor');await page.locator('[data-k="answer"]').first().fill('修正');await page.click('#auto-apply');
+  await page.click('#btn-answer-editor');await page.locator('[data-k="answer"]').nth(otherPages[0].fields.length).fill('修正');await page.click('#auto-apply');
   assert.equal(await page.evaluate(()=>doc.answers[doc.fields[0].id]),'修正');
   assert.deepEqual(await page.evaluate(()=>allPages().filter((_,i)=>i!==1)),otherPages);
   await page.click('#btn-undo');assert.equal(await page.evaluate(()=>docJson(false)),beforeEdit);

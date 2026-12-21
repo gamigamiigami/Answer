@@ -43,7 +43,7 @@ const {chromium}=require('playwright');
    await page.screenshot({path:path.join(output,subject+'.png'),fullPage:true});
    const pending=page.waitForEvent('download');await page.click('#btn-xlsx');await(await pending).saveAs(path.join(output,subject+'.xlsx'));
    fs.writeFileSync(path.join(output,subject+'.json'),await page.evaluate(()=>docJson(false)));
-   pass(subject+': example, dimensions, A4 bounds, save/load, editor regeneration and Excel download');
+   pass(subject+': example, dimensions, sheet bounds, save/load, editor regeneration and Excel download');
    await page.evaluate(subject=>{doc=newDoc(subject);applyTemplate(subject);},subject);
    assert.equal(await page.evaluate(()=>Object.keys(doc.answers).length),0);
    assert.ok(await page.evaluate(()=>doc.fields.length)>0);
@@ -84,8 +84,8 @@ for path in Path(sys.argv[1]).glob('*.xlsx'):
  b=load_workbook(path)
  assert b.sheetnames==['解答用紙','模範解答']
  for s in b:
-  assert str(s.page_setup.paperSize)==s.PAPERSIZE_A4
-  assert s.page_setup.orientation=='portrait'
+  assert str(s.page_setup.paperSize)==(s.PAPERSIZE_A3 if path.stem in ['英語','社会'] else s.PAPERSIZE_A4)
+  assert s.page_setup.orientation==('landscape' if path.stem in ['英語','社会'] else 'portrait')
   occupied=set()
   for m in s.merged_cells.ranges:
    for row in range(m.min_row,m.max_row+1):
@@ -113,7 +113,7 @@ for path in Path(sys.argv[1]).glob('*.xlsx'):
  for expected in {'英語':['plastic bags','must not eat','What do you mean?'], '理科':['H₂O','2H₂O → 2H₂ + O₂','6.8 km/s'], '社会':['三権分立','地方分権'], '数学':['12']}[path.stem]:
   assert expected in texts or expected in char_answers,(path,expected,texts)
   assert expected not in blank,(path,expected)
- print('PASS: workbook',path.stem,'A4, separate answers, merged cells and model text')
+ print('PASS: workbook',path.stem,'selected size, separate answers, merged cells and model text')
 `,output],{encoding:'utf8'});
   process.stdout.write(py.stdout);process.stderr.write(py.stderr);assert.equal(py.status,0);
   pass('All four exported workbooks pass independent openpyxl validation');
