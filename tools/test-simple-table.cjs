@@ -9,7 +9,13 @@ const card=p.locator('[data-row="1"]');await card.locator('[data-k="kind"]').sel
 const dl=p.waitForEvent('download');await p.click('#btn-xlsx');await(await dl).saveAs('/tmp/answer-three-columns.xlsx');const py=spawnSync('python3',['-c',`from openpyxl import load_workbook
 b=load_workbook('/tmp/answer-three-columns.xlsx');assert len(b.sheetnames)==2
 values=[str(c.value) for row in b.worksheets[1] for c in row if c.value is not None]
-assert '太陽' in ''.join(values),values
+from zipfile import ZipFile
+from xml.etree import ElementTree as ET
+with ZipFile('/tmp/answer-three-columns.xlsx') as z:
+ def drawing(i):
+  return ''.join(t.text or '' for t in ET.fromstring(z.read('xl/drawings/drawing%d.xml'%i)).findall('.//{*}t'))
+ assert '太陽' in ''.join(values)+drawing(2),values
+ assert '太陽' not in drawing(1)
 assert not any(c.value=='太陽' for row in b.worksheets[0] for c in row)
 print('PASS: Excel retains model answers and separates the blank sheet')`],{encoding:'utf8'});assert.equal(py.status,0,py.stderr);process.stdout.write(py.stdout);
 await p.click('#btn-answer-editor');assert.equal(await card.locator('[data-k="kind"]').inputValue(),'customA');await p.click('#auto-tab-input');await p.click('#auto-method-table');assert.equal(await p.locator('#answer-input-grid select').count(),0);await p.click('#answer-input-save');assert.equal(await card.locator('[data-k="kind"]').inputValue(),'customA');await p.click('#auto-cancel');

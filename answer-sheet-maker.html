@@ -799,8 +799,9 @@ body.zen #save-indicator{display:none}
    ===================================================================== */
 
 // サイト更新時にここを更新する。作業ファイルのデータ形式 version とは別。
-const APP_VERSION = '2.14.3';
+const APP_VERSION = '2.14.4';
 const APP_RELEASES = [
+  ['2.14.4','大問ごとに同じ書式で小問を振り直し。国語以外の4教科の欄幅・高さも調整'],
   ['2.14.3','数学・英語・理科・社会の欄高を統一し、短答・数式・記述を自動判定。分数も大きく表示'],
   ['2.14.2','細かな編集でも太字・下線／Ctrl＋Uのソース表示を防止'],
   ['2.14.1','Ctrl＋Uで下線・Ctrl＋Bで太字に対応'],
@@ -932,13 +933,13 @@ const SUBJECTS = {
 // 参考用紙の共通寸法をA4・1枚のグリッドに合わせた初期値。国語・既存の寸法指定は変えない。
 // 幅は10.16mm単位、高さは7.62mm単位。基本セル寸法自体は保存済み用紙と共通。
 const SUBJECT_LAYOUTS = {
-  '数学':{shortW:4,shortH:2,essayH:4,blankW:6,blankH:3,
+  '数学':{shortW:2,shortH:2,formulaW:5,
     hint:'計算は高さのある枠、途中式・証明は大きな枠に。分数は 1/2、累乗は x^2 と入力できます。'},
-  '英語':{shortW:4,shortH:2,essayH:2,blankW:8,blankH:2,
+  '英語':{shortW:3,shortH:1.5,formulaW:4,
     hint:'単語・熟語は横長の枠、英文は広い記述欄に。空白・大文字・句読点を保ち、単語の途中を避けて折り返します。'},
-  '理科':{shortW:4,shortH:2,essayH:2,blankW:6,blankH:2,
+  '理科':{shortW:3,shortH:1,formulaW:4,
     hint:'語句は短い枠、化学式・計算は高さのある枠に。H₂O・CO₂・cm² のような添字や単位もそのまま入力できます。'},
-  '社会':{shortW:4,shortH:2,essayH:3,blankW:8,blankH:2,
+  '社会':{shortW:3,shortH:1.5,formulaW:4,
     hint:'人名・用語は短い枠、理由や資料の読み取りは広い記述欄に。字数指定がなければ1文字ずつのマスには分けません。'}
 };
 const subjectLayout = d => d && d.paper.writing==='horizontal' ? SUBJECT_LAYOUTS[d.paper.subject] : null;
@@ -1626,7 +1627,8 @@ function fractionAnswerPlan(d,f,text){
             const next=mathTokenWidth(token,size);if(width+next>right-left) break;
             width+=next;line.push(token);index++;
           }
-          vectors.push(...mathLinePrimitives(line,left,top+lineHeight/2,size));
+          const center=subjectLayout(d) && f.type===6 && !notes.length && top===box.y+topPad && index===tokens.length;
+          vectors.push(...mathLinePrimitives(line,center?box.x+(box.w-width)/2:left,center?box.y+box.h/2:top+lineHeight/2,size));
         }
       }
     }
@@ -2013,11 +2015,7 @@ function mountInputBatch(host,{prefix,subject,getRows,apply,status,selected=new 
   add(1,3);refresh();return {refresh,selected,preview};
 }
 
-function openAnswerInputTable(initial,defaults,onSave,draft={}){
-  const quote=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  let data=initial.length?initial.map(r=>[r.group,r.label,r.answer,String(r.points),r.aspect,autoChoiceKind(r.kind)]):[['1','1','',String(defaults.points ?? 2),defaults.aspect || '知技','auto']];
-  if(draft.data)data=structuredClone(draft.data);
-  const emptyRow=()=>['','','','','','auto'];
+function questionSequence(defaults){
   const nextNumber=(label,fallback)=>{
     // Increment only the deepest number. Prefixes such as 問一（１） stay intact.
     const path=splitAutoQuestionLabel(label);
@@ -2034,19 +2032,54 @@ function openAnswerInputTable(initial,defaults,onSave,draft={}){
     }
     return autoNumberLabel(defaults.numStyle || 'digit',fallback);
   };
+  return nextNumber;
+}
+// 先頭の書式を保つ。手入力の独自名には既定の番号を使う。
+function firstQuestionLabel(label,defaults){
+  const first=String(label || '').trim();
+  const path=splitAutoQuestionLabel(first);
+  const base=path.main || path.suffix;
+  if(/^(問)?[一二三四五六七八九十百]+$/.test(base))return (base.startsWith('問')?'問':'')+'一'+first.slice(base.length);
+  if(/^(問)?[0-9０-９]+$/.test(base))return (base.startsWith('問')?'問':'')+(/[０-９]/.test(base)?'１':'1')+first.slice(base.length);
+  if(/^[①-⑳㉑-㉟㊱-㊿]$/.test(base))return '①'+first.slice(base.length);
+  if(/^[⑴-⒇]$/.test(base))return '⑴'+first.slice(base.length);
+  if(/^[（(].+[)）]$/.test(base))return base[0]+firstQuestionLabel(base.slice(1,-1),defaults)+base.slice(-1)+first.slice(base.length);
+  if(/^[A-Za-zＡ-Ｚａ-ｚア-ン]$/.test(first))return /^[A-Z]$/.test(first)?'A':/^[a-z]$/.test(first)?'a':/^[Ａ-Ｚ]$/.test(first)?'Ａ':/^[ａ-ｚ]$/.test(first)?'ａ':'ア';
+  return autoNumberLabel(defaults.numStyle || 'digit',1);
+}
+function nextGroupQuestion(rows,group,defaults){
+  const members=rows.filter(r=>(autoNumberIndex(r.group)||r.group)===(autoNumberIndex(group)||group));
+  if(!rows.length)return autoNumberLabel(defaults.numStyle,defaults.start || 1);
+  if(!members.length)return firstQuestionLabel(rows[0].label,defaults);
+  const next=questionSequence(defaults),used=new Set(members.map(r=>r.label));
+  let label=members.at(-1).label;
+  for(let i=0;i<=members.length;i++){
+    label=next(label,members.length+1+i);
+    if(!used.has(label))break;
+  }
+  return label;
+}
+function openAnswerInputTable(initial,defaults,onSave,draft={}){
+  const quote=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  let data=initial.length?initial.map(r=>[r.group,r.label,r.answer,String(r.points),r.aspect,autoChoiceKind(r.kind)]):[['1','1','',String(defaults.points ?? 2),defaults.aspect || '知技','auto']];
+  if(draft.data)data=structuredClone(draft.data);
+  const emptyRow=()=>['','','','','','auto'];
+  const nextNumber=questionSequence(defaults);
+  const generated=new WeakSet();
   const resolvedRows=()=>{
     let previous=[String(defaults.group || '1'),'', '',String(defaults.points ?? 2),defaults.aspect || '知技','auto'],number=0;
     return data.map((row,i)=>{
       const group=row[0].trim() || previous[0];
       const same=i>0 && (autoNumberIndex(group) || group)===(autoNumberIndex(previous[0]) || previous[0]);
       number=same?number+1:(i===0?defaults.start || 1:1);
-      const label=row[1].trim() || (same?nextNumber(previous[1],number):autoNumberLabel(defaults.numStyle || 'digit',number));
+      const automatic=same?nextNumber(previous[1],number):i?firstQuestionLabel(data[0][1],defaults):autoNumberLabel(defaults.numStyle || 'digit',number);
+      const label=generated.has(row)?automatic:row[1].trim() || automatic;
       const resolved=[group,label,row[2],...row.slice(3).map((v,i)=>v.trim() || previous[i+3])];
       previous=resolved;return resolved;
     });
   };
   const modal=document.createElement('div');modal.className='modal table-modal';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','問題の入力表');
-  modal.innerHTML='<div class="card"><h3>模範解答を入力</h3><p>「大問・番号・答え」を入力してください。「＋ 1問追加」または Shift＋Enter で追加し、新しい答え欄へ移動します。番号は自動で続きます。</p><p class="desc">点数・観点は「まとめて変更」タブで設定。欄の種類は答えから自動判定し、次の一覧で調整できます。</p><details class="table-input-help"><summary>入力例・Excelから貼り付け</summary><table class="input-example"><caption>例：大問1の問1、答え「太陽」</caption><thead><tr><th>大問</th><th>番号</th><th>答え</th></tr></thead><tbody><tr><td>1</td><td>1</td><td>太陽</td></tr></tbody></table><p>大問の空欄は上と同じ。番号の空欄は連番になります。答えの空欄は空欄のままです。</p><p>Excelからも「大問・番号・答え」の3列を、最初の「大問」の欄に貼り付けます。</p></details><div class="table-scroll"><table id="answer-input-grid"></table></div><button class="tb" id="answer-input-add" title="Shift＋Enterで1問追加し、答え欄へ移動" aria-keyshortcuts="Shift+Enter">＋ 1問追加 <kbd>Shift＋Enter</kbd></button><p role="status" id="answer-input-status"></p><div class="modal-actions"><button class="tb" id="answer-input-cancel">やめる</button><button class="tb primary" id="answer-input-save">入力した答えを確認する →</button></div></div>';
+  modal.innerHTML='<div class="card"><h3>模範解答を入力</h3><p>「大問・番号・答え」を入力してください。「＋ 1問追加」または Shift＋Enter で追加し、新しい答え欄へ移動します。大問が変わると、先頭と同じ書式で問一や①から振り直します。</p><p class="desc">点数・観点は「まとめて変更」タブで設定。欄の種類は答えから自動判定し、次の一覧で調整できます。</p><details class="table-input-help"><summary>入力例・Excelから貼り付け</summary><table class="input-example"><caption>例：大問1の問1、答え「太陽」</caption><thead><tr><th>大問</th><th>番号</th><th>答え</th></tr></thead><tbody><tr><td>1</td><td>1</td><td>太陽</td></tr></tbody></table><p>大問の空欄は上と同じ。番号の空欄は連番になります。答えの空欄は空欄のままです。</p><p>Excelからも「大問・番号・答え」の3列を、最初の「大問」の欄に貼り付けます。</p></details><div class="table-scroll"><table id="answer-input-grid"></table></div><button class="tb" id="answer-input-add" title="Shift＋Enterで1問追加し、答え欄へ移動" aria-keyshortcuts="Shift+Enter">＋ 1問追加 <kbd>Shift＋Enter</kbd></button><p role="status" id="answer-input-status"></p><div class="modal-actions"><button class="tb" id="answer-input-cancel">やめる</button><button class="tb primary" id="answer-input-save">入力した答えを確認する →</button></div></div>';
   document.body.append(modal);draft.onOpen?.();const q=s=>modal.querySelector(s),opener=document.activeElement;
   const card=q('.card'),tabs=document.createElement('div');tabs.className='view-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','入力表の操作');
   tabs.innerHTML='<button id="input-table-tab-edit" role="tab" aria-controls="input-table-edit" aria-selected="true">問題を入力</button><button id="input-table-tab-bulk" role="tab" aria-controls="input-table-bulk" aria-selected="false" tabindex="-1">まとめて変更</button>';
@@ -2070,15 +2103,19 @@ function openAnswerInputTable(initial,defaults,onSave,draft={}){
 
   const hints=()=>{resolvedRows().forEach((row,r)=>{
     for(const c of [0,1])q('[data-input-cell="'+r+','+c+'"]').placeholder=c===1?'連番：'+row[c]:(r?'↑ 同じ：':'既定：')+row[c];
+    if(generated.has(data[r]))data[r][1]=q('[data-input-cell="'+r+',1"]').value=row[1];
     q('[data-score-summary="'+r+'"]').textContent=row[3]+'点・'+(new Map(aspectOptions()).get(row[4]) || row[4]);
   });};
   const draw=()=>{q('#answer-input-grid').innerHTML='<thead><tr>'+['選択','大問','番号','答え',''].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+data.map((row,r)=>'<tr><td><input type="checkbox" data-input-check="'+r+'" aria-label="'+(r+1)+'問目を選択"'+(selected.has(r)?' checked':'')+'></td>'+row.slice(0,3).map((v,c)=>'<td><textarea rows="2" data-input-cell="'+r+','+c+'" aria-label="'+(r+1)+'問目 '+['大問','番号','答え'][c]+'">'+xmlEsc(v)+'</textarea>'+(c===2?'<small class="input-score-summary" data-score-summary="'+r+'"></small>':'')+'</td>').join('')+'<td><button class="tb" data-delete-input="'+r+'">削除</button></td></tr>').join('')+'</tbody>';hints();};
-  modal.oninput=e=>{if(e.target.dataset.inputCheck!==undefined){const i=+e.target.dataset.inputCheck;if(e.target.checked)selected.add(i);else selected.delete(i);}if(e.target.dataset.inputCell){const [r,c]=e.target.dataset.inputCell.split(',').map(Number);data[r][c]=e.target.value;hints();}};
+  modal.oninput=e=>{if(e.target.dataset.inputCheck!==undefined){const i=+e.target.dataset.inputCheck;if(e.target.checked)selected.add(i);else selected.delete(i);}if(e.target.dataset.inputCell){const [r,c]=e.target.dataset.inputCell.split(',').map(Number);data[r][c]=e.target.value;
+    if(c===1)generated.delete(data[r]);
+    if(c===0 && r>0)generated.add(data[r]);
+    hints();}};
   modal.addEventListener('paste',e=>{
     if(!e.target.dataset.inputCell)return;const text=e.clipboardData.getData('text/plain');if(!text.includes('\t'))return;e.preventDefault();
     const [r,c]=e.target.dataset.inputCell.split(',').map(Number),pasted=parseTableTSV(text);
     if(r+pasted.length>200 || pasted.some(row=>c+row.length>3)){status.textContent='200問・3列（大問・番号・答え）まで貼り付けられます。点数・観点は「まとめて変更」で設定してください。';return;}
-    while(data.length<r+pasted.length)data.push(emptyRow());pasted.forEach((row,y)=>row.forEach((v,x)=>data[r+y][c+x]=v));draw();
+    while(data.length<r+pasted.length)data.push(emptyRow());pasted.forEach((row,y)=>row.forEach((v,x)=>{data[r+y][c+x]=v;if(c+x===1)generated.delete(data[r+y]);else if(c+x===0 && r+y>0)generated.add(data[r+y]);}));draw();
   });
   modal.onclick=e=>{const b=e.target.closest('[data-delete-input]');if(b){const index=+b.dataset.deleteInput;data.splice(index,1);const indices=[...selected];selected.clear();indices.forEach(i=>{if(i!==index)selected.add(i>index?i-1:i);});draw();}};
   q('#answer-input-add').onclick=()=>{
@@ -2086,6 +2123,7 @@ function openAnswerInputTable(initial,defaults,onSave,draft={}){
     const previous=resolvedRows().at(-1);
     if(previous)data.push([previous[0],nextNumber(previous[1],data.length+1),'',previous[3],previous[4],'auto']);
     else data.push([String(defaults.group || '1'),autoNumberLabel(defaults.numStyle || 'digit',defaults.start || 1),'',String(defaults.points ?? 2),defaults.aspect || '知技','auto']);
+    if(previous)generated.add(data.at(-1));
     draw();const answer=q('[data-input-cell="'+(data.length-1)+',2"]');answer.focus({preventScroll:true});answer.scrollIntoView({block:'nearest',inline:'nearest'});
   };
   let saved=false;const close=()=>{draft.data=saved?null:structuredClone(data);modal.remove();draft.onClose?.();if(opener?.isConnected)opener.focus();};q('#answer-input-cancel').textContent='入力を残して戻る';q('#answer-input-cancel').onclick=close;
@@ -2375,6 +2413,8 @@ const ANSWER_STACK_STEP=2.0;
 function flowingAnswerPlan(d, f, text, forExcel=false, whole=false){
   if(!whole && subjectLayout(d) && f.type===6 && !f.note && !text.includes('\n') && f.rects[0].h>CHAR_ROWS){
     const single=flowingAnswerPlan(d,f,text,forExcel,true);
+    // 数値や単位の途中で折り返さない。
+    if(single.used>=single.need && (f.auto?.kind==='formula' || /^[+−-]?[0-9０-９.．]+$/.test(text)))return single;
     const split=flowingAnswerPlan(d,f,text,forExcel,'split');
     return single.used>=single.need && (single.out[0]?.size || 0)>=(split.out[0]?.size || 0)?single:split;
   }
@@ -6688,7 +6728,7 @@ function autoKindOptions(subject,value,extra=[]){
   return extra.map(option).join('')+main.map(kind=>option([kind,labels.get(kind)])).join('')+'<optgroup label="その他">'+other.map(option).join('')+'</optgroup>';
 }
 const AUTO_KIND_HELP={word:'答えに合わせて欄の大きさを自動調整します。',essay:'幅は横、高さは縦のマス数です。答えは空でも作れます。英文・説明・途中式もここへ。',formula:'1/2（分数）・x^2（指数）などの書き方で式を表します。',kanji:'常に10文字分の枠。11文字以上は文字を小さくして収めます。横書きは高さ1マスです。'};
-function essaySize(subject){return subject==='国語'?{w:1,h:10}:SUBJECT_LAYOUTS[subject]?{w:12,h:2}:{w:10,h:1};}
+function essaySize(subject){return subject==='国語'?{w:1,h:10}:SUBJECT_LAYOUTS[subject]?{w:12,h:SUBJECT_LAYOUTS[subject].shortH}:{w:10,h:1};}
 const AUTO_SAMPLE = '１\n１，ア、２，知\n２，こんにちは、２、思\n３，太陽，２，知，漢字2字\n２\n１，（１）、ウ、２、知\n（２），相手の気持ちを考えたから。，５，思，20字以内\n２，ア・ウ，４，知，完答\n３，はじめ～おわり，４，思\n３\n１，自分の考えを相手に伝えたかったから。，５，思\n２，，４，思，解答欄のみ';
 const SUBJECT_SAMPLES = {
   '数学':'1\n1,12,2,知\n2,x = 1/2,3,知\n3,3x^2 + 2x,3,知\n2\n1,"2x + 3 = 7\nx = 2",5,思,途中式,5×2\n2,y = 2x + 1,5,思,グラフ',
@@ -6716,8 +6756,16 @@ function answerUnits(line){
 function subjectAnswerSize(row,d){
   const p=subjectLayout(d); if(!p) return null;
   const units=Math.max(...String(row.answer).split('\n').map(answerUnits));
-  const minWidth=row.kind==='formula'?p.blankW:p.shortW;
-  const w=autoChoiceKind(row.kind)==='essay'?12:Math.max(minWidth,Math.ceil(units*.65+1));
+  const t=String(row.answer).trim().normalize('NFKC');
+  // 問題番号は別の1列。記号と数値は短く、式には手書きの余白を残す。
+  const symbol=/^[ア-ンA-Za-z○×◎]$/.test(t);
+  const number=/^[+−-]?\d+(?:\.\d+)?$/.test(t);
+  let w=Math.max(p.shortW,Math.ceil(units*.6+.6));
+  if(autoChoiceKind(row.kind)==='essay')w=essaySize(d.paper.subject).w;
+  else if(symbol && row.kind==='word')w=2;
+  else if(number && t.length<=4)w=2;
+  else if(row.kind==='formula')w=Math.max(p.formulaW,w);
+  else if(units<=2)w=2;
   return {w:Math.min(12,d.grid.cols-3,w),h:p.shortH};
 }
 const autoDigits = s => String(s).replace(/[０-９]/g, c => String(c.charCodeAt(0)-0xff10));
@@ -6749,7 +6797,7 @@ function autoMeta(token, row){
   }
   else if (/^(?:8割ライン|八割ライン)(?:あり|有|有り)?$/.test(t)){ row.eight = true; row.eightExplicit = true; }
   else if (/^(?:8割ライン|八割ライン)(?:なし|無|無し)$/.test(t)){ row.eight = false; row.eightExplicit = true; }
-  else if ((m = /^(?:横)?(\+?\d+)[×xｘX](?:縦)?(\+?\d+)(?:マス)?$/.exec(t))){ row.w = +m[1]; row.h = +m[2]; }
+  else if ((m = /^(?:横)?(\+?\d+)[×xｘX](?:縦)?(\+?\d+(?:\.5)?)(?:マス)?$/.exec(t))){ row.w = +m[1]; row.h = +m[2]; }
   else if (/^(?:記号|記号用)$/.test(t)) row.kind = 'mark';
   else if (/^カスタム[AB]$/.test(t)) row.kind=t.endsWith('A')?'customA':'customB';
   else if (/^(?:数式|数値|計算|化学式)$/.test(t)) row.kind = 'formula';
@@ -6997,7 +7045,9 @@ function parseAutoAnswers(source, defaults={}){
       row.label = label[1].replace(/\s/g,'');
       if ((recordQuestion || question) && isAutoSubLabel(row.label)) row.label = inheritAutoChild(recordQuestion || question,row.label);
       text = text.slice(label[0].length);
-    } else row.label = question || autoNumberLabel(defaults.numStyle || 'P',(defaults.start || 1)+number-1);
+    } else row.label = question || (rows.length && /^(?:問[一二三四五六七八九十百0-9０-９]+|[①-⑳])$/.test(rows[0].label)
+      ? nextGroupQuestion(rows,group,defaults)
+      : autoNumberLabel(defaults.numStyle || 'P',(defaults.start || 1)+number-1));
     // 括弧の中をすべて指定として読めたときだけ除去する。数式や引用は答えとして残す。
     text = text.replace(/[\[［【]([^\]］】]+)[\]］】]|[（(]([^()（）]+)[)）]/g, (whole,a,b) => {
       const trial = {...row};
@@ -7041,6 +7091,9 @@ function parseAutoAnswers(source, defaults={}){
   if (rows.length > 200) throw new Error('一度に読み取れるのは200問までです。用紙ごとに分けてください。');
   return rows;
 }
+function validFieldHeight(h,subject,kind){
+  return Number.isInteger(h) || !!(SUBJECT_LAYOUTS[subject] && ['essay','formula','word'].includes(autoChoiceKind(kind)) && h>=1 && Number.isInteger(h*2));
+}
 function autoRowError(row){
   if (!row.group.trim()) return '大問番号を入れてください。';
   if (autoLength(row.group) > 12 || autoLength(row.label) > 20) return '番号が長すぎます。大問は12文字、問は20文字以内です。';
@@ -7056,7 +7109,7 @@ function autoRowError(row){
   if(row.kind==='graph' && looksLikeGraph(row.answer)){
     try{graphEquations(row.answer);graphRange(row.graphRange);}catch(e){return e.message;}
   }
-  if (!Number.isInteger(row.w) || !Number.isInteger(row.h) || row.w < 0 || row.h < 0 || row.w > 40 || row.h > 40) return '幅・高さは0〜40の整数にしてください（0は自動）。';
+  if (!Number.isInteger(row.w) || !validFieldHeight(row.h,row.subjectMode,row.kind) || row.w < 0 || row.h < 0 || row.w > 40 || row.h > 40) return '幅・高さは0〜40で指定してください（0は自動、幅は整数、高さは欄に応じて整数または0.5刻み）。';
   return '';
 }
 function autoLabelPointSize(label,width){
@@ -7279,7 +7332,7 @@ function currentAutoRows(d=doc){
     return {...fallback,...(f.auto || {}),fieldId:f.id,completeGroup:f.completeGroup || '',aspectDefault:!!(f.auto || {}).aspectDefault && f.aspect===(f.auto || {}).aspect,answer,...(f.type===12?{table:tableSpec(f.table),w:f.table.cols,h:f.table.rows}:{}),kanbunGiven:f.kanbunGiven || '',graphRange:(d.answerGraphs || {})[f.id] || (f.auto || {}).graphRange,points:f.points || 0,aspect:f.aspect || '知技',
       complete:!!f.complete,eight:f.type===5 && !f.exact,n:f.fixedChars === false ? (f.auto || {}).n || Math.max(1,autoLength(answer)) : f.chars || fallback.n,
       label:parentLabel+subParentLabel+(f.label ? (d.texts[f.label.c+','+f.label.r] || {}).t || '' : ''),
-      ...(autoChoiceKind((f.auto || {}).kind || kind)==='essay' ? {w:rect.w,h:Math.ceil(rect.h/CHAR_ROWS)} : {}),
+      ...(autoChoiceKind((f.auto || {}).kind || kind)==='essay' ? {w:rect.w,h:subjectLayout(d)?rect.h/CHAR_ROWS:Math.ceil(rect.h/CHAR_ROWS)} : {}),
       warnings:((f.auto || {}).warnings || []).filter(w=>!(w.startsWith('配点') && f.points!==(f.auto || {}).points) && !(w.startsWith('観点') && f.aspect!==(f.auto || {}).aspect)),
       appearance:Object.fromEntries(['textPt','textScale','fill','line','note','notePos','guides','targetWords','answerStyles'].filter(k=>f[k]!==undefined).map(k=>[k,f[k]]))};
   });
@@ -7494,6 +7547,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
       const enabled=key==='n'?['chars','extract'].includes(r.kind):key==='eight'?r.kind==='chars':['formula','essay','graph','table'].includes(r.kind);
       const node=card.querySelector('[data-k="'+key+'"]'); node.disabled=!enabled; node.closest('label').hidden=!enabled;
       if(key==='w' || key==='h')node.closest('label').firstChild.textContent=r.kind==='table'?(key==='w'?'列数（横）':'行数（縦）'):(key==='w'?'幅（横）':'高さ（縦）');
+      if(key==='h')node.step=SUBJECT_LAYOUTS[q('#auto-subject').value] && ['formula','essay'].includes(r.kind)?'0.5':'1';
       if (key==='eight') node.checked=!!r.eight; else node.value=r[key];
     }
     const dimensions=card.querySelector('.auto-dimensions');dimensions.hidden=!['essay','chars'].includes(r.kind);
@@ -7591,7 +7645,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
   q('#auto-bulk-groups').oninput=()=>{q('#auto-bulk-scope').value='groups';};
   q('#auto-bulk-scope').onchange=()=>{if(q('#auto-bulk-scope').value==='groups')q('#auto-bulk-groups').focus();};
   q('#auto-bulk-points').onchange=()=>{ q('#auto-bulk-point-custom').hidden=q('#auto-bulk-points').value!=='custom'; };
-  q('#auto-bulk-kind').onchange=()=>{const essay=q('#auto-bulk-kind').value==='essay';q('#auto-bulk-size').hidden=!essay;if(essay){const size=essaySize(q('#auto-subject').value);q('#auto-bulk-width').value=size.w;q('#auto-bulk-height').value=size.h;}};
+  q('#auto-bulk-kind').onchange=()=>{const essay=q('#auto-bulk-kind').value==='essay';q('#auto-bulk-size').hidden=!essay;if(essay){const size=essaySize(q('#auto-subject').value);q('#auto-bulk-width').value=size.w;q('#auto-bulk-height').step=SUBJECT_LAYOUTS[q('#auto-subject').value]?'0.5':'1';q('#auto-bulk-height').value=size.h;}};
   q('#auto-bulk-apply').onclick=()=>{
     try {
       if (sourceDirty()) throw new Error('入力を変更しています。先に「読み取って一覧にする」を押してください。');
@@ -7603,7 +7657,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
       const score=value===''?null:Number(value==='custom'?q('#auto-bulk-point-value').value:value);
       if (score!==null && (!Number.isFinite(score) || score<0 || score>1000)) throw new Error('配点は0〜1000の数値にしてください。');
       const w=Number(q('#auto-bulk-width').value),h=Number(q('#auto-bulk-height').value);
-      if(kind==='essay' && (![w,h].every(n=>Number.isInteger(n) && n>=1 && n<=40)))throw new Error('幅・高さは1〜40の整数で指定してください。');
+      if(kind==='essay' && (!Number.isInteger(w) || !validFieldHeight(h,q('#auto-subject').value,kind) || ![w,h].every(n=>n>=1 && n<=40)))throw new Error('幅・高さは1〜40で指定してください。幅は整数、高さは教科ごとの刻みで指定します。');
       list.forEach(r=>{
         if(kind){
           if(kind!==r.kind){r.n=kind==='extract'?Math.max(1,...splitExtract(r.answer).map(autoLength)):Math.max(1,autoLength(r.answer));r.w=0;r.h=0;r.eight=false;}
@@ -7643,9 +7697,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
       if (sourceDirty()) throw new Error('入力を変更しています。先に「読み取って一覧にする」を押してください。');
       if (rows.length>=200) throw new Error('一度に作れるのは200問までです。用紙ごとに分けてください。');
       const d=getDefaults(), row=parseAutoAnswers('ア',{...d,blankGroups:false})[0]; row.answer=''; row.group=d.group;
-      const used=new Set(rows.filter(r=>r.group===d.group).map(r=>splitAutoQuestionLabel(r.label).main)); let number=d.start;
-      for (let i=d.start;i<=200;i++) if (used.has(autoNumberLabel(d.numStyle,i))) number=i+1;
-      row.label=autoNumberLabel(d.numStyle,number); rows.push(row); groups.add(row.group); drawRows(true); q('#auto-rows fieldset:last-child textarea').focus();
+      row.label=nextGroupQuestion(rows,d.group,d); rows.push(row); groups.add(row.group); drawRows(true); q('#auto-rows fieldset:last-child textarea').focus();
     } catch(e){ status.textContent=e.message; }
   };
   q('#auto-cancel').onclick=close;
@@ -7690,7 +7742,11 @@ function openAnswerGenerator(initialTitle='',creation=null){
     if (key==='aspect'){ r.aspectAuto=false;r.aspectDefault=false; r.warnings=r.warnings.filter(w=>!w.startsWith('観点')); }
     if(r.completeGroup && ['points','aspect'].includes(key)){linkedScore(rows,r,key==='points'?r.points:undefined,key==='aspect'?r.aspect:undefined);drawRows(true);return;}
     if (key==='points') r.warnings=r.warnings.filter(w=>!w.startsWith('配点'));
-    if (key==='group') groups.add(r.group);
+    if(key==='group'){
+      groups.add(r.group);
+      r.label=nextGroupQuestion(rows.filter(other=>other!==r),r.group,getDefaults());
+      drawRows(true);return;
+    }
     if (['kind','answer','aspect'].includes(key)) infer(r);
     syncControls(card); syncSource(); status.textContent=rows.length+'問・合計'+scoringItems(rows).reduce((s,r)=>s+r.points,0)+'点。';
   });
