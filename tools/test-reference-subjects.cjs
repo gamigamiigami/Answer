@@ -41,7 +41,7 @@ const {chromium}=require('playwright'),{spawnSync}=require('node:child_process')
    '数学':'1\n⑴￥￥2￥知￥解答欄のみ￥4×2\n⑵￥￥2￥知￥解答欄のみ￥4×2\n2\n⑴①￥￥2￥知￥解答欄のみ￥6×2\n②￥￥2￥知￥解答欄のみ￥6×2'
   };
   for(const [subject,source] of Object.entries(samples)){
-   await page.evaluate(({subject,source})=>{doc=null;openAnswerGenerator('原本の形式を確認');const select=document.querySelector('#auto-subject');select.value=subject;select.dispatchEvent(new Event('change'));const input=document.querySelector('#auto-source');input.value=source;input.dispatchEvent(new Event('input',{bubbles:true}));},{subject,source});
+   await page.evaluate(({subject,source})=>{doc=null;openAnswerGenerator('原本の形式を確認');const select=document.querySelector('#auto-subject');select.value=subject;select.dispatchEvent(new Event('change'));document.querySelector('#auto-input-bulk').click();const input=document.querySelector('#auto-source');input.value=source;input.dispatchEvent(new Event('input',{bubbles:true}));},{subject,source});
    assert.equal(await page.locator('#auto-group-heading').inputValue(),'above');
    await page.click('#auto-parse');await page.click('#auto-apply');assert.equal(await page.locator('.auto-modal').count(),0);
    const state=await page.evaluate(()=>{

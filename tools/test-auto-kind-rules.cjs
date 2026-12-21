@@ -12,7 +12,10 @@ const { chromium } = require('playwright');
       let count = 0;
       for (const subject of ['国語','数学','英語','理科','社会']) for (const [answer,kind,n,eight] of cases) {
         const row = parse(answer, subject);
-        if (row.kind !== kind || row.n !== n || row.eight !== eight) throw new Error(JSON.stringify({ subject, answer, row, kind, n, eight }));
+        if(subject!=='国語'){
+          const expected=['word',subject==='数学'?'formula':'word','essay','essay','word','word',subject==='数学'?'formula':'word',subject==='英語'?'word':'formula',subject==='英語'?'word':'formula',subject==='数学'?'formula':'word',['数学','理科'].includes(subject)?'formula':'word'];
+          if(row.kind!==expected[cases.findIndex(c=>c[0]===answer)] || row.eight)throw new Error(JSON.stringify(row));
+        }else if (row.kind !== kind || row.n !== n || row.eight !== eight) throw new Error(JSON.stringify({ subject, answer, row, kind, n, eight }));
         count++;
       }
       const explicit = [parse('abcdefghij','英語','￥10字￥8割ラインなし'),parse('太陽','国語','￥語句'),parse('a/b','英語','￥記述')];
@@ -21,7 +24,7 @@ const { chromium } = require('playwright');
     assert.equal(checks.count, 55);
     assert.deepEqual(checks.explicit, [['chars',false],['word',false],['essay',false]]);
     await page.click('#btn-from-answers'); await page.fill('#creation-title','自動選択'); await page.click('#creation-next');
-    await page.fill('#auto-source','1\n1￥太陽￥2￥知'); await page.click('#auto-parse');
+    await page.click('#auto-input-bulk'); await page.fill('#auto-source','1\n1￥太陽￥2￥知'); await page.click('#auto-parse');
     const card = page.locator('[data-row="0"]');
     assert.equal(await card.locator('[data-k="kind"]').inputValue(),'chars');
     await card.locator('[data-k="answer"]').fill('あいうえおかきくけこ');

@@ -799,8 +799,9 @@ body.zen #save-indicator{display:none}
    ===================================================================== */
 
 // サイト更新時にここを更新する。作業ファイルのデータ形式 version とは別。
-const APP_VERSION = '2.14.2';
+const APP_VERSION = '2.14.3';
 const APP_RELEASES = [
+  ['2.14.3','数学・英語・理科・社会の欄高を統一し、短答・数式・記述を自動判定。分数も大きく表示'],
   ['2.14.2','細かな編集でも太字・下線／Ctrl＋Uのソース表示を防止'],
   ['2.14.1','Ctrl＋Uで下線・Ctrl＋Bで太字に対応'],
   ['2.14.0','模範解答を編集できるテキストボックスへ／太字・下線・印刷罫線'],
@@ -935,9 +936,9 @@ const SUBJECT_LAYOUTS = {
     hint:'計算は高さのある枠、途中式・証明は大きな枠に。分数は 1/2、累乗は x^2 と入力できます。'},
   '英語':{shortW:4,shortH:2,essayH:2,blankW:8,blankH:2,
     hint:'単語・熟語は横長の枠、英文は広い記述欄に。空白・大文字・句読点を保ち、単語の途中を避けて折り返します。'},
-  '理科':{shortW:4,shortH:1,essayH:2,blankW:6,blankH:2,
+  '理科':{shortW:4,shortH:2,essayH:2,blankW:6,blankH:2,
     hint:'語句は短い枠、化学式・計算は高さのある枠に。H₂O・CO₂・cm² のような添字や単位もそのまま入力できます。'},
-  '社会':{shortW:4,shortH:1,essayH:3,blankW:8,blankH:2,
+  '社会':{shortW:4,shortH:2,essayH:3,blankW:8,blankH:2,
     hint:'人名・用語は短い枠、理由や資料の読み取りは広い記述欄に。字数指定がなければ1文字ずつのマスには分けません。'}
 };
 const subjectLayout = d => d && d.paper.writing==='horizontal' ? SUBJECT_LAYOUTS[d.paper.subject] : null;
@@ -1600,13 +1601,16 @@ function mathLinePrimitives(tokens,x,y,size){
 }
 // Excelのインデント1（半角スペース3個相当）を画面でも確保する。
 const answerInset = size => mathTextWidth('   ',size);
+function answerLimit(d,f){
+  return subjectLayout(d) && f.type===6 && !f.textPt && !f.textScale ? 40 : Math.min(40,textPtOf(f));
+}
 function fractionAnswerPlan(d,f,text){
   if(f.fixedChars===true || (f.fixedChars!==false && [3,4,5,8].includes(f.type))) return null;
   if(d.paper.subject==='英語' && (f.auto || {}).kind!=='formula') return null;
   const tokens=mathTokens(text);if(!tokens.some(t=>t.num!==undefined || t.sup!==undefined || t.symbol)) return null;
   const notes=f.note ? placeNote(d,f).map(p=>rectMM(d,{c:p.c,r:p.r,w:1,h:1})) : [];
   let result;
-  for(let size=Math.min(40,textPtOf(f));size>=Math.min(6,textPtOf(f));size-=.5){
+  for(let size=answerLimit(d,f);size>=(subjectLayout(d) ? 0.5 : Math.min(6,textPtOf(f)));size-=.5){
     let index=0;const vectors=[],lineHeight=ptmm(size)*1.9;
     for(const r of f.rects){
       const box=rectMM(d,r), pad=Math.min(1.5,box.w*.15), topPad=1;
@@ -2368,7 +2372,12 @@ function appendVectorPrimitives(parent,primitives,x0=0,y0=0){
 // 同じ結合セル・フォントサイズをSVGとExcelの両方で使う。
 // Excel's Yu Gothic stacked text needs more line spacing than SVG glyphs.
 const ANSWER_STACK_STEP=2.0;
-function flowingAnswerPlan(d, f, text, forExcel=false){
+function flowingAnswerPlan(d, f, text, forExcel=false, whole=false){
+  if(!whole && subjectLayout(d) && f.type===6 && !f.note && !text.includes('\n') && f.rects[0].h>CHAR_ROWS){
+    const single=flowingAnswerPlan(d,f,text,forExcel,true);
+    const split=flowingAnswerPlan(d,f,text,forExcel,'split');
+    return single.used>=single.need && (single.out[0]?.size || 0)>=(split.out[0]?.size || 0)?single:split;
+  }
   const stackStep=forExcel?ANSWER_STACK_STEP:1.12;
   const fixed = f.type!==8 && (f.fixedChars === true || (f.fixedChars !== false && [3,4,5].includes(f.type)));
   if (fixed) return null;
@@ -2393,7 +2402,7 @@ function flowingAnswerPlan(d, f, text, forExcel=false){
           }
         }
       }
-    } else if (MARK_TYPES.includes(f.type) && !note.size){
+    } else if (whole===true || MARK_TYPES.includes(f.type) && !note.size){
       regions.push({c:r.c,r:r.r,mw:r.w,mh:r.h});
     } else {
       for (let y=r.r;y<r.r+r.h;y+=CHAR_ROWS){
@@ -2448,7 +2457,7 @@ function flowingAnswerPlan(d, f, text, forExcel=false){
     }
     return {out,room:Math.max(room,index),need:chars.length,used:index};
   };
-  const top = f.type===8 ? Math.min(96,Math.max(.5,...regions.map(p=>(vertical?width(p.c,p.mw)-1.6:p.mh*RH-1.6)/ptmm(1)/1.15))) : Math.min(40,textPtOf(f));
+  const top = f.type===8 ? Math.min(96,Math.max(.5,...regions.map(p=>(vertical?width(p.c,p.mw)-1.6:p.mh*RH-1.6)/ptmm(1)/1.15))) : answerLimit(d,f);
   const largest=trySize(top);
   if(largest.used>=chars.length)return largest;
   // 一定刻みの縮小と最小6ptでは、固定枠の長い答えが欠ける。
@@ -6670,37 +6679,46 @@ const AUTO_KINDS = [['table','表（列 × 行）'],['kanbun','漢文（□・�
 // 旧形式名は読み込み互換用に残し、選択肢は記述へ統合する。
 const autoChoiceKind=kind=>['sentence','working','blank'].includes(kind)?'essay':kind;
 const AUTO_KIND_CHOICES=AUTO_KINDS.filter(([kind])=>!['sentence','working','blank'].includes(kind)).map(([kind,label])=>[kind,({mark:'記号',word:'語句',essay:'自由記述（欄のみ）',formula:'式',chars:'字数指定（8割ライン切替）'})[kind] || label]);
-function autoKindOrder(subject){return subject==='国語'?['mark','word','chars','extract','essay','kanji','kanbun']:['mark','word','formula','chars','essay','graph','table'];}
+function autoKindOrder(subject){return subject==='国語'?['mark','word','chars','extract','essay','kanji','kanbun']:SUBJECT_LAYOUTS[subject]?['word','formula','essay']:['mark','word','formula','chars','essay','graph','table'];}
 function autoKindOptions(subject,value,extra=[]){
   const main=autoKindOrder(subject),labels=new Map(AUTO_KIND_CHOICES.map(([k,t])=>[k,k==='customA' || k==='customB'?customName(k==='customA'?0:1)+'（'+customCells(k==='customA'?0:1)+'セル）':t]));
+  if(SUBJECT_LAYOUTS[subject]) labels.set('word','短い解答欄').set('formula','数式解答欄').set('essay','長い記述解答欄');
   const option=([kind,label])=>'<option value="'+xmlEsc(kind)+'"'+(autoChoiceKind(value)===kind?' selected':'')+'>'+xmlEsc(label)+'</option>';
   const other=AUTO_KIND_CHOICES.filter(([kind])=>!main.includes(kind)).map(([k])=>[k,labels.get(k)]);
   return extra.map(option).join('')+main.map(kind=>option([kind,labels.get(kind)])).join('')+'<optgroup label="その他">'+other.map(option).join('')+'</optgroup>';
 }
 const AUTO_KIND_HELP={word:'答えに合わせて欄の大きさを自動調整します。',essay:'幅は横、高さは縦のマス数です。答えは空でも作れます。英文・説明・途中式もここへ。',formula:'1/2（分数）・x^2（指数）などの書き方で式を表します。',kanji:'常に10文字分の枠。11文字以上は文字を小さくして収めます。横書きは高さ1マスです。'};
-function essaySize(subject){return subject==='国語'?{w:1,h:10}:{w:10,h:1};}
+function essaySize(subject){return subject==='国語'?{w:1,h:10}:SUBJECT_LAYOUTS[subject]?{w:12,h:2}:{w:10,h:1};}
 const AUTO_SAMPLE = '１\n１，ア、２，知\n２，こんにちは、２、思\n３，太陽，２，知，漢字2字\n２\n１，（１）、ウ、２、知\n（２），相手の気持ちを考えたから。，５，思，20字以内\n２，ア・ウ，４，知，完答\n３，はじめ～おわり，４，思\n３\n１，自分の考えを相手に伝えたかったから。，５，思\n２，，４，思，解答欄のみ';
 const SUBJECT_SAMPLES = {
   '数学':'1\n1,12,2,知\n2,x = 1/2,3,知\n3,3x^2 + 2x,3,知\n2\n1,"2x + 3 = 7\nx = 2",5,思,途中式,5×2\n2,y = 2x + 1,5,思,グラフ',
   '英語':'1\n1,ア,2,知\n2,plastic bags,2,知\n3,must not eat,3,知\n2\n1,What do you mean?,4,思\n2,"I like science, and I study it every day.",5,思,英文',
   '理科':'1\n1,原子,2,知\n2,H₂O,2,知,化学式\n3,2H₂O → 2H₂ + O₂,3,知,化学式\n2\n1,6.8 km/s,3,思,数式\n2,あたたかく浅い海であったため。,4,思,記述\n3,,4,思,解答欄のみ',
-  '社会':'1\n1,ア,2,知\n2,三権分立,2,知\n3,地方分権,2,知\n2\n1,生活に必要なものが不足したため。,4,思,記述\n2,国民の権利を守るため。,4,思,20字以内'
+  '社会':'1\n1,ア,2,知\n2,三権分立,2,知\n3,地方分権,2,知\n2\n1,生活に必要なものが不足したため。,4,思,記述\n2,国民の権利を守るため。,4,思,記述'
 };
 function inferAutoKind(answer,subject='国語'){
+  if(SUBJECT_LAYOUTS[subject]){
+    const t=answer.normalize('NFKC').trim();
+    if(!t || answer.includes('\n'))return 'essay';
+    if(subject!=='英語' && (/[=^×÷±√→≤≥]/.test(t) || /\d\s*[+*/−-]|\/\s*\d/.test(t)
+      || subject==='数学' && /[0-9a-zπ]/i.test(t)
+      || subject==='理科' && (/[A-Za-z][₀-₉0-9]|^(?:[A-Z][a-z]?){2,}$/.test(answer) || /^\d.*[a-z%℃]/i.test(t))))return 'formula';
+    return answerUnits(t)>8 || /[。！？!?]$/.test(t) || subject==='英語' && /\.$/.test(t)?'essay':'word';
+  }
   if(/[\^/＾／]/.test(answer))return 'formula';
   if(/[～〜~]/.test(answer))return 'extract';
   const n=autoLength(answer);
   return n===0?'essay':n===1?'mark':'chars';
 }
+function answerUnits(line){
+  return Array.from(line).reduce((n,c)=>n+(/[\x00-\x7f]/.test(c) ? 0.55 : 1),0);
+}
 function subjectAnswerSize(row,d){
   const p=subjectLayout(d); if(!p) return null;
-  const reference=d.paper.groupHeading==='above';
-  const wide=Math.min(reference?d.grid.cols-3:12,d.grid.cols-3), lines=String(row.answer).split('\n');
-  // 手書きの余白を含める。半角は全角の約半分として、英文を一字一マスにしない。
-  const units=Math.max(1,...lines.map(line=>Array.from(line).reduce((n,c)=>n+(/[\x00-\x7f]/.test(c)?0.55:1),0)));
-  if(autoChoiceKind(row.kind)==='essay') return essaySize(d.paper.subject);
-  if(row.kind==='word' || row.kind==='formula') return {w:Math.min(wide,Math.max(p.shortW,Math.ceil(units*.65+1))),h:Math.max(row.kind==='formula'?2:1,lines.length)};
-  return {w:wide,h:Math.max(row.kind==='working'?4:reference && d.paper.subject==='社会'?2:p.essayH,lines.reduce((n,line)=>n+Math.max(1,Math.ceil(Array.from(line).length/(wide*1.5))),0))};
+  const units=Math.max(...String(row.answer).split('\n').map(answerUnits));
+  const minWidth=row.kind==='formula'?p.blankW:p.shortW;
+  const w=autoChoiceKind(row.kind)==='essay'?12:Math.max(minWidth,Math.ceil(units*.65+1));
+  return {w:Math.min(12,d.grid.cols-3,w),h:p.shortH};
 }
 const autoDigits = s => String(s).replace(/[０-９]/g, c => String(c.charCodeAt(0)-0xff10));
 const autoLength = s => Array.from(String(s || '').replace(/《[^》\n]+》/g,'')).length;
@@ -7541,7 +7559,7 @@ function openAnswerGenerator(initialTitle='',creation=null){
   };
   q('#auto-example').onclick=()=>{
     if(source.value.trim() && !window.confirm('今の入力を消して、入力例に置き換えますか？'))return;
-    q('#auto-answers-only').checked=false;source.value='1\n1￥ア\n2￥太陽';
+    q('#auto-answers-only').checked=false;source.value=SUBJECT_SAMPLES[q('#auto-subject').value] || '1\n1￥ア\n2￥太陽';
     status.textContent='入力例を入れました。自由に直してから「読み取って一覧にする」を押してください。';
     source.focus();
   };

@@ -18,7 +18,7 @@ const {chromium}=require('playwright');
    await page.evaluate(()=>{doc=null;openAnswerGenerator('教科別テスト');});
    await page.selectOption('#auto-subject',subject);
    assert.ok((await page.locator('#auto-subject-hint').innerText()).length>20);
-   await page.click('#auto-example');await page.click('#auto-parse');
+   await page.click('#auto-input-bulk');await page.click('#auto-example');await page.click('#auto-parse');
    assert.ok(await page.locator('[data-row]').count()>0);
    await page.click('#auto-apply');
    assert.equal(await page.locator('.auto-modal').count(),0,subject+' generation should succeed');
@@ -30,10 +30,10 @@ const {chromium}=require('playwright');
      complete:doc.fields.every(f=>{const a=answerPlan(doc,f,doc.answers[f.id]||'');return a.need<=a.room;})};
    });
    assert.equal(result.subject,subject);assert.equal(result.outside,0);assert.equal(result.overlaps,0);assert.equal(result.complete,true);
-   if(subject==='数学')assert.deepEqual(result.dims[0],['chars',2,2]);
-   if(subject==='英語')assert.deepEqual(result.dims[1],['chars',12,2]);
-   if(subject==='理科'){assert.deepEqual(result.dims[0],['chars',2,2]);assert.deepEqual(result.dims[5],['essay',5,2]);}
-   if(subject==='社会'){assert.deepEqual(result.dims[1],['chars',4,2]);assert.equal(result.dims[3][0],'essay');assert.equal(result.dims[3][2],2);}
+   if(subject==='数学')assert.deepEqual(result.dims[0],['formula',6,4]);
+   if(subject==='英語')assert.deepEqual(result.dims[1],['word',6,4]);
+   if(subject==='理科'){assert.deepEqual(result.dims[0],['word',4,4]);assert.deepEqual(result.dims[5],['essay',12,4]);}
+   if(subject==='社会'){assert.deepEqual(result.dims[1],['word',4,4]);assert.equal(result.dims[3][0],'essay');assert.equal(result.dims[3][2],4);}
    const saved=await page.evaluate(()=>docJson(false));
    await page.evaluate(s=>loadWork(s),saved);assert.equal(await page.evaluate(()=>docJson(false)),saved);
    const before=await page.evaluate(()=>({answers:doc.answers,fields:doc.fields.map(f=>({kind:f.auto.kind,rects:f.rects}))}));
@@ -57,7 +57,7 @@ const {chromium}=require('playwright');
     roundtrip:['数学','英語','理科','社会'].every(subject=>{const rows=parseAutoAnswers(SUBJECT_SAMPLES[subject],{subject});const again=parseAutoAnswers(autoRowsSource(rows),{subject});return rows.every((r,i)=>r.answer===again[i].answer && r.kind===again[i].kind);})};
   });
   assert.deepEqual(rules.kokugoTerms,['数式','英文','説明','化学式']);
-  assert.equal(rules.range,'extract');assert.equal(rules.chem,'chars');assert.equal(rules.english,'chars');assert.equal(rules.explicit,'kanji');assert.equal(rules.roundtrip,true);
+  assert.equal(rules.range,'formula');assert.equal(rules.chem,'formula');assert.equal(rules.english,'word');assert.equal(rules.explicit,'kanji');assert.equal(rules.roundtrip,true);
   assert.ok(rules.sizes.every(r=>r.w===3 && r.h===4));
   pass('Automatic character/extract rules and explicit kinds, dimensions and source round trips are preserved');
   const wrapping=await page.evaluate(()=>{
@@ -69,7 +69,7 @@ const {chromium}=require('playwright');
   });
   assert.equal(wrapping.used,wrapping.text);assert.equal(wrapping.complete,true);assert.ok(wrapping.parts.slice(0,-1).every(p=>p.endsWith(' ')));assert.equal(wrapping.slash,null);
   pass('English wraps at word boundaries without losing spaces; slash phrases remain text');
-  await page.evaluate(()=>{doc=null;openAnswerGenerator();});await page.selectOption('#auto-subject','理科');await page.click('#auto-example');await page.click('#auto-parse');
+  await page.evaluate(()=>{doc=null;openAnswerGenerator();});await page.selectOption('#auto-subject','理科');await page.click('#auto-input-bulk');await page.click('#auto-example');await page.click('#auto-parse');
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.locator('.auto-modal .card').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await page.screenshot({path:path.join(output,'science-mobile.png'),fullPage:true});
@@ -104,6 +104,12 @@ for path in Path(sys.argv[1]).glob('*.xlsx'):
   char_answers.append(answer)
  texts=[str(c.value) for row in b['模範解答'] for c in row if c.value is not None]
  blank=[str(c.value) for row in b['解答用紙'] for c in row if c.value is not None]
+ from zipfile import ZipFile
+ from xml.etree import ElementTree as ET
+ with ZipFile(path) as z:
+  for number,target in [(1,blank),(2,texts)]:
+   drawing=ET.fromstring(z.read('xl/drawings/drawing%d.xml'%number))
+   target.extend(''.join(t.text or '' for t in box.findall('.//{*}t')) for box in drawing.findall('.//{*}txBody'))
  for expected in {'英語':['plastic bags','must not eat','What do you mean?'], '理科':['H₂O','2H₂O → 2H₂ + O₂','6.8 km/s'], '社会':['三権分立','地方分権'], '数学':['12']}[path.stem]:
   assert expected in texts or expected in char_answers,(path,expected,texts)
   assert expected not in blank,(path,expected)
